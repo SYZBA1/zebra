@@ -63,6 +63,8 @@ PORT=3001
 
 Replace the placeholder password with the `zebra_app` password. URL-encode special characters in the password. Also fill in the Supabase and AI/email keys required by the backend features you use. Never commit or share either `.env` file.
 
+PostgreSQL TLS certificate verification is enabled by default. `DATABASE_SSL=false` is for local development only. Do not set `DATABASE_TLS_REJECT_UNAUTHORIZED=false` in deployed environments.
+
 ## Install and run
 
 Use Ubuntu/WSL for both dependency installation and development. Do not share `node_modules` between Windows and WSL.
@@ -89,3 +91,21 @@ npm run dev -- --host 0.0.0.0
 ```
 
 Open [http://localhost:8080](http://localhost:8080). The backend health endpoint is [http://localhost:3001/api/health](http://localhost:3001/api/health).
+
+## Run tests and builds
+
+From the repository root, run the backend checks:
+
+```bash
+cd backend
+npm test
+npm run build
+```
+
+Run the frontend checks in a separate terminal:
+
+```bash
+cd frontend
+npm test
+npm run build
+```

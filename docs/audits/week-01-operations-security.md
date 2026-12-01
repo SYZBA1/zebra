@@ -9,17 +9,21 @@
 
 | Priority | Finding | Evidence | Follow-up |
 |---|---|---|---|
-| High | The API auth middleware extracts the bearer token but calls `supabase.auth.getUser()` without passing it. The token is therefore not explicitly verified by this call, and authenticated project API requests may be rejected. | `backend/src/middleware/authMiddleware.ts` | Verify with an authenticated API request, then pass the extracted token to `getUser(token)` and add middleware tests before deploying. |
-| Medium | PostgreSQL SSL is configured with `rejectUnauthorized: false`, which disables certificate verification. | `backend/src/lib/db.ts` | Check Railway's TLS guidance and enable certificate verification where supported before production use. |
-| Low | The README's backend environment example still shows a Supabase pooler URL even though the planned standalone database provider is Railway. | `README.md` | Replace the example with Railway's variable-based connection guidance when Railway is provisioned. Do not put a real connection string in the repository. |
+| High | The project API's authentication and user-scoped operations are verified at code level, but deployed login and project operations have not been runtime-tested. | `backend/src/middleware/authMiddleware.ts`, `backend/src/middleware/authMiddleware.test.ts` | With an approved test account and deployed API, verify login, list, create, update, delete, and restore before release. |
+| Medium | PostgreSQL TLS verifies certificates by default. `DATABASE_SSL=false` disables TLS, and `DATABASE_TLS_REJECT_UNAUTHORIZED=false` disables certificate verification. | `backend/src/lib/db.ts` | Keep certificate verification enabled in deployed environments and verify TLS connectivity against the provisioned database. |
+| Low | The backend's fallback CORS origin did not match the Vite development port documented by the project. The fallback and example configuration now use port 8080. | `backend/src/index.ts`, `backend/.env.example`, `README.md` | Keep the configured frontend origin aligned with the deployment URL. |
 
 ## Checks completed
 
 - Project API queries scope reads and writes by the authenticated `user_id`.
 - Project routes require the authentication middleware.
+- An automated middleware test confirms the extracted bearer token is passed to Supabase's `getUser(token)`.
+- Backend unit tests and TypeScript build pass locally.
+- PostgreSQL TLS certificate verification is enabled by default.
+- Local frontend CORS configuration matches Vite's documented port.
 - `.env` files are excluded by `.gitignore`; no live connection string was added to this audit.
 - API security headers, CORS allow-listing, and rate limiting are configured in the Express app.
 
 ## Acceptance status
 
-The code review and findings log are complete. Runtime authentication, Railway TLS, database connectivity, and backup/recovery remain unverified and need an approved Railway test environment.
+Code-level findings above are resolved or documented. Runtime authentication, deployed database TLS/connectivity, backup/recovery, and production CORS remain unverified and require an approved deployment environment.
