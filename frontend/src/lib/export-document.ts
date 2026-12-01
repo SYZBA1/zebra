@@ -1,5 +1,5 @@
 import jsPDF from "jspdf";
-import { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, PageBreak, TabStopType, TabStopPosition } from "docx";
+import { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, PageBreak, TabStopType, TabStopPosition, BorderStyle } from "docx";
 import { saveAs } from "file-saver";
 import type { OutlineNode } from "./feasibility-outline";
 
@@ -176,7 +176,7 @@ export async function exportDOCX(
     new Paragraph({
       spacing: { after: 300 },
       children: [new TextRun({ text: language === "am" ? "ማውጫ" : "Table of Contents", bold: true, size: 36, font: "Arial" })],
-      border: { bottom: { style: "single" as any, size: 6, color: "FF7A1A", space: 4 } },
+      border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: "FF7A1A", space: 4 } },
     })
   );
   for (const node of nodes) {
@@ -205,7 +205,7 @@ export async function exportDOCX(
       new Paragraph({
         heading: HeadingLevel.HEADING_2,
         spacing: { before: 300, after: 150 },
-        border: { bottom: { style: "single" as any, size: 4, color: "FF7A1A", space: 4 } },
+        border: { bottom: { style: BorderStyle.SINGLE, size: 4, color: "FF7A1A", space: 4 } },
         children: [
           new TextRun({ text: `${node.id}. `, size: 18, color: "999999", font: "Arial" }),
           new TextRun({ text: title, bold: true, size: 28, font: "Arial" }),
