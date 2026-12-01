@@ -27,6 +27,8 @@ const docLabel = (t: string) => DOC_TYPES.find(d => d.value === t)?.label || t;
 const Marketplace = () => {
   const [templates, setTemplates] = useState<MarketTemplate[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [filter, setFilter] = useState<Filter>("all");
   const [docFilter, setDocFilter] = useState<DocFilter>("all");
   const [search, setSearch] = useState("");
@@ -34,24 +36,35 @@ const Marketplace = () => {
   const [previewOpen, setPreviewOpen] = useState(false);
 
   useEffect(() => {
+    let cancelled = false;
     const load = async () => {
-      const { data } = await supabase
-        .from("marketplace_templates")
-        .select("id,title,description,sector,category,document_type,is_premium,price_cents,owner_name,owner_type,is_verified,rating,rating_count,summary,full_document,cover_image_url,created_at,review_status")
-        .order("is_verified", { ascending: false })
-        .order("rating", { ascending: false });
+      setLoading(true);
+      setLoadError(false);
+      try {
+        const { data, error } = await supabase
+          .from("marketplace_templates")
+          .select("id,title,description,sector,category,document_type,is_premium,price_cents,owner_name,owner_type,is_verified,rating,rating_count,summary,full_document,cover_image_url,created_at,review_status")
+          .order("is_verified", { ascending: false })
+          .order("rating", { ascending: false });
+        if (error) throw error;
 
-      const visible: MarketTemplate[] = (data || [])
-        .filter((row) => isPublicMarketplaceTemplate(row))
-        .map((row) => ({
-          ...row,
-          full_document: row.full_document ?? null,
-        }));
-      setTemplates(visible);
-      setLoading(false);
+        const visible: MarketTemplate[] = (data || [])
+          .filter((row) => isPublicMarketplaceTemplate(row))
+          .map((row) => ({
+            ...row,
+            full_document: row.full_document ?? null,
+          }));
+        if (!cancelled) setTemplates(visible);
+      } catch (error) {
+        console.error("Failed to load marketplace templates:", error);
+        if (!cancelled) setLoadError(true);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
     };
-    load();
-  }, []);
+    void load();
+    return () => { cancelled = true; };
+  }, [reloadKey]);
 
   const fuzzyMatch = (t: MarketTemplate, q: string) => {
     if (!q) return true;
@@ -116,6 +129,11 @@ const Marketplace = () => {
 
           {loading ? (
             <p className="text-muted-foreground font-mono text-sm">Loading templates...</p>
+          ) : loadError ? (
+            <div className="py-12 text-center" role="alert">
+              <p className="text-muted-foreground font-mono text-sm mb-3">Unable to load templates. Please try again.</p>
+              <Button variant="outline" size="sm" onClick={() => setReloadKey((key) => key + 1)}>Try again</Button>
+            </div>
           ) : filtered.length === 0 ? (
             <p className="text-muted-foreground font-mono text-sm py-12 text-center">No templates match your filters.</p>
           ) : (
