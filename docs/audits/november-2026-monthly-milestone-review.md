@@ -157,6 +157,6 @@ The following repository-verifiable issues were completed after the November rev
 - Added a backend `npm test` command; the authentication and draft-prompt tests pass.
 - Confirmed PostgreSQL TLS certificate verification is enabled by default and updated the operations audit accordingly.
 
-**Current local verification:** frontend tests 18/18, backend tests 12/12, both production builds/type checks pass, and lint passes for the changed frontend files. Repository-wide frontend lint remains failing on pre-existing errors outside the changed files.
+**Current local verification:** frontend tests 18/18, backend tests 12/12, both production builds/type checks pass, and lint passes for the changed frontend files. Local frontend app-shell and backend CORS preflight smoke checks pass. Repository-wide frontend lint remains failing on pre-existing errors outside the changed files.
 
 **Still open for release acceptance:** reproduce and validate the reported long-document PDF pagination defect; verify authenticated project CRUD/save/reopen, live RAG generation, deployed TLS/database connectivity and backup recovery; complete desktop/mobile browser regression; obtain founder approval. These require the deployed environment, approved test credentials, or owner review and are not claimed as complete.
