@@ -14,6 +14,15 @@ function stripMarkdown(text: string): string {
     .trim();
 }
 
+export function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
+
 const flattenNodes = (nodes: OutlineNode[]): OutlineNode[] => {
   const result: OutlineNode[] = [];
   for (const node of nodes) {
@@ -75,9 +84,9 @@ export function exportPDF(
   </head><body>`;
 
   // Cover page
-  html += `<div class="cover-page"><h1>${projectName}</h1>`;
+  html += `<div class="cover-page"><h1>${escapeHtml(projectName)}</h1>`;
   html += `<div class="subtitle">${language === "am" ? "የንግድ ሰነድ" : "Professional Document"}</div>`;
-  if (contents["cover"]) html += `<div class="cover-content">${stripMarkdown(contents["cover"])}</div>`;
+  if (contents["cover"]) html += `<div class="cover-content">${escapeHtml(stripMarkdown(contents["cover"]))}</div>`;
   html += `<div class="date">${today}</div>`;
   html += `<div class="branding">Powered by ZEBRA</div>`;
   html += `</div>`;
@@ -87,7 +96,7 @@ export function exportPDF(
   for (const node of nodes) {
     if (!contents[node.id] && node.id !== "cover") continue;
     const title = customTitles[node.id] || (language === "am" && node.titleAm ? node.titleAm : node.title);
-    html += `<div class="toc-item"><div><span class="num">${node.id}</span>${title}</div></div>`;
+    html += `<div class="toc-item"><div><span class="num">${escapeHtml(node.id)}</span>${escapeHtml(title)}</div></div>`;
   }
   html += `</div>`;
 
@@ -96,8 +105,8 @@ export function exportPDF(
     const content = stripMarkdown(contents[node.id] || "");
     if (!content && node.id !== "cover") continue;
     const title = customTitles[node.id] || (language === "am" && node.titleAm ? node.titleAm : node.title);
-    html += `<div class="section"><h2><span class="num">${node.id}.</span> ${title}</h2>`;
-    if (content) html += `<p>${content}</p>`;
+    html += `<div class="section"><h2><span class="num">${escapeHtml(node.id)}.</span> ${escapeHtml(title)}</h2>`;
+    if (content) html += `<p>${escapeHtml(content)}</p>`;
     html += `</div>`;
   }
 
