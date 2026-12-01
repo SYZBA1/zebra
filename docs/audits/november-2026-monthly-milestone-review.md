@@ -146,3 +146,17 @@ Recent November implementation commits include:
 November delivered a substantial implementation and evidence package across security review, project persistence, prompt quality, bilingual behavior, responsive improvements, editor workflows, and automated regression coverage.
 
 The month should be reported as **strong implementation progress with release acceptance pending external runtime and owner validation**.
+
+## December 1 — Local closeout update
+
+The following repository-verifiable issues were completed after the November review:
+
+- Escaped user-provided HTML values in PDF and print-preview output.
+- Added an error and retry state when the Marketplace catalog cannot be loaded.
+- Aligned the backend's default CORS origin with the Vite development port.
+- Added a backend `npm test` command; the authentication and draft-prompt tests pass.
+- Confirmed PostgreSQL TLS certificate verification is enabled by default and updated the operations audit accordingly.
+
+**Current local verification:** frontend tests 18/18, backend tests 12/12, both production builds/type checks pass, and lint passes for the changed frontend files. Repository-wide frontend lint remains failing on pre-existing errors outside the changed files.
+
+**Still open for release acceptance:** reproduce and validate the reported long-document PDF pagination defect; verify authenticated project CRUD/save/reopen, live RAG generation, deployed TLS/database connectivity and backup recovery; complete desktop/mobile browser regression; obtain founder approval. These require the deployed environment, approved test credentials, or owner review and are not claimed as complete.
