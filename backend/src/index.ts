@@ -15,6 +15,7 @@ import projectsRouter from "./routes/projects";
 
 const app = express();
 const PORT = process.env.PORT ?? 3001;
+const FRONTEND_URL = process.env.FRONTEND_URL ?? "http://localhost:8080";
 
 // ── Security headers ──────────────────────────────────────────────────────────
 app.use(helmet());
@@ -22,7 +23,7 @@ app.use(helmet());
 // ── CORS — allow only the configured frontend origin ──────────────────────────
 app.use(
   cors({
-    origin: process.env.FRONTEND_URL ?? "http://localhost:5173",
+    origin: FRONTEND_URL,
     credentials: true,
   })
 );
@@ -67,7 +68,7 @@ app.use((err: Error, _req: express.Request, res: express.Response, _next: expres
 // ── Start server ──────────────────────────────────────────────────────────────
 app.listen(PORT, () => {
   console.log(`Zebra BP backend running on http://localhost:${PORT}`);
-  console.log(`Frontend origin: ${process.env.FRONTEND_URL ?? "http://localhost:5173"}`);
+  console.log(`Frontend origin: ${FRONTEND_URL}`);
 });
 
 export default app;
