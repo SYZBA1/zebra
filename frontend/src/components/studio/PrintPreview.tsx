@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Printer, X } from "lucide-react";
 import zebraLogo from "@/assets/zebra-logo.png";
+import { escapeHtml } from "@/lib/export-document";
 
 interface PrintPreviewProps {
   projectName: string;
@@ -43,7 +44,7 @@ const PrintPreview = ({ projectName, sector, documentType, outline, contents, cu
       <!DOCTYPE html>
       <html>
       <head>
-        <title>${projectName} - ${docLabel}</title>
+        <title>${escapeHtml(projectName)} - ${escapeHtml(docLabel)}</title>
         <style>
           @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=IBM+Plex+Mono:wght@400&display=swap');
           * { margin: 0; padding: 0; box-sizing: border-box; }
