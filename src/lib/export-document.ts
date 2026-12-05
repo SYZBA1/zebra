@@ -14,6 +14,15 @@ function stripMarkdown(text: string): string {
     .trim();
 }
 
+export function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
+
 const flattenNodes = (nodes: OutlineNode[]): OutlineNode[] => {
   const result: OutlineNode[] = [];
   for (const node of nodes) {
@@ -45,6 +54,7 @@ export function exportPDF(
       @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Ethiopic:wght@400;600;700&family=Space+Grotesk:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@400&display=swap');
       * { margin: 0; padding: 0; box-sizing: border-box; }
       body { font-family: 'Noto Sans Ethiopic', 'Space Grotesk', sans-serif; color: #222; line-height: 1.7; }
+      @page { margin: 18mm 16mm; }
 
       .cover-page {
         height: 100vh; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center;
@@ -61,19 +71,19 @@ export function exportPDF(
       .toc-item { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px dotted #ccc; font-size: 13px; }
       .toc-item .num { color: #999; font-size: 11px; margin-right: 10px; font-family: 'IBM Plex Mono', monospace; }
 
-      .section { margin-bottom: 24px; padding: 0 40px; page-break-inside: avoid; }
-      .section h2 { font-size: 18px; color: #364954; border-bottom: 2px solid #FF7A1A; padding-bottom: 6px; margin-bottom: 14px; }
+      .section { margin-bottom: 24px; padding: 0 40px; break-inside: auto; page-break-inside: auto; }
+      .section h2 { break-after: avoid-page; page-break-after: avoid; font-size: 18px; color: #364954; border-bottom: 2px solid #FF7A1A; padding-bottom: 6px; margin-bottom: 14px; }
       .section .num { color: #999; font-size: 11px; margin-right: 6px; font-family: 'IBM Plex Mono', monospace; }
-      .section p { font-size: 13px; white-space: pre-wrap; margin-bottom: 10px; text-align: justify; }
+      .section p { font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; orphans: 3; widows: 3; margin-bottom: 10px; text-align: justify; }
 
       @media print { body { padding: 0; } .cover-page { margin: 0; } }
     </style>
   </head><body>`;
 
   // Cover page
-  html += `<div class="cover-page"><h1>${projectName}</h1>`;
+  html += `<div class="cover-page"><h1>${escapeHtml(projectName)}</h1>`;
   html += `<div class="subtitle">${language === "am" ? "የንግድ ሰነድ" : "Professional Document"}</div>`;
-  if (contents["cover"]) html += `<div class="cover-content">${stripMarkdown(contents["cover"])}</div>`;
+  if (contents["cover"]) html += `<div class="cover-content">${escapeHtml(stripMarkdown(contents["cover"]))}</div>`;
   html += `<div class="date">${today}</div>`;
   html += `<div class="branding">Powered by ZEBRA</div>`;
   html += `</div>`;
@@ -83,7 +93,7 @@ export function exportPDF(
   for (const node of nodes) {
     if (!contents[node.id] && node.id !== "cover") continue;
     const title = customTitles[node.id] || (language === "am" && node.titleAm ? node.titleAm : node.title);
-    html += `<div class="toc-item"><div><span class="num">${node.id}</span>${title}</div></div>`;
+    html += `<div class="toc-item"><div><span class="num">${escapeHtml(node.id)}</span>${escapeHtml(title)}</div></div>`;
   }
   html += `</div>`;
 
@@ -92,8 +102,12 @@ export function exportPDF(
     const content = stripMarkdown(contents[node.id] || "");
     if (!content && node.id !== "cover") continue;
     const title = customTitles[node.id] || (language === "am" && node.titleAm ? node.titleAm : node.title);
-    html += `<div class="section"><h2><span class="num">${node.id}.</span> ${title}</h2>`;
-    if (content) html += `<p>${content}</p>`;
+    html += `<div class="section"><h2><span class="num">${escapeHtml(node.id)}.</span> ${escapeHtml(title)}</h2>`;
+    if (content) {
+      for (const paragraph of content.split(/\n{2,}/)) {
+        if (paragraph.trim()) html += `<p>${escapeHtml(paragraph.trim())}</p>`;
+      }
+    }
     html += `</div>`;
   }
 

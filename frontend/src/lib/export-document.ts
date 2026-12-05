@@ -23,6 +23,74 @@ export function escapeHtml(text: string): string {
     .replace(/'/g, "&#039;");
 }
 
+export function buildPDFDocument(
+  projectName: string,
+  outline: OutlineNode[],
+  contents: Record<string, string>,
+  customTitles: Record<string, string>,
+  language: "en" | "am"
+): string {
+  const nodes = flattenNodes(outline);
+  const today = language === "am"
+    ? new Date().toLocaleDateString("am-ET")
+    : new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+
+  let html = `<!DOCTYPE html><html><head>
+    <meta charset="utf-8">
+    <title>${escapeHtml(projectName)}</title>
+    <style>
+      @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Ethiopic:wght@400;600;700&family=Space+Grotesk:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@400&display=swap');
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      body { font-family: 'Noto Sans Ethiopic', 'Space Grotesk', sans-serif; color: #222; line-height: 1.7; }
+      @page { margin: 18mm 16mm; }
+      .cover-page {
+        min-height: 240mm; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center;
+        break-after: page; page-break-after: always; border: 3px solid #364954; margin: 0; padding: 40px; position: relative;
+      }
+      .cover-page h1 { font-size: 30px; color: #364954; margin-bottom: 8px; font-weight: 700; overflow-wrap: anywhere; }
+      .cover-page .subtitle { font-size: 14px; letter-spacing: 3px; text-transform: uppercase; color: #FF7A1A; margin-bottom: 30px; font-family: 'IBM Plex Mono', monospace; }
+      .cover-page .cover-content { font-size: 13px; color: #555; white-space: pre-wrap; margin-top: 20px; max-width: 500px; overflow-wrap: anywhere; }
+      .cover-page .date { font-size: 13px; color: #888; margin-top: 40px; }
+      .cover-page .branding { position: absolute; bottom: 40px; font-size: 10px; color: #bbb; letter-spacing: 2px; text-transform: uppercase; }
+      .toc-page { break-after: page; page-break-after: always; padding: 50px 40px; }
+      .toc-page h2 { font-size: 22px; color: #364954; margin-bottom: 20px; border-bottom: 3px solid #FF7A1A; padding-bottom: 10px; }
+      .toc-item { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px dotted #ccc; font-size: 13px; break-inside: avoid; }
+      .toc-item .num { color: #999; font-size: 11px; margin-right: 10px; font-family: 'IBM Plex Mono', monospace; }
+      .section { margin-bottom: 24px; break-inside: auto; page-break-inside: auto; }
+      .section h2 { break-after: avoid-page; page-break-after: avoid; font-size: 18px; color: #364954; border-bottom: 2px solid #FF7A1A; padding-bottom: 6px; margin-bottom: 14px; }
+      .section .num { color: #999; font-size: 11px; margin-right: 6px; font-family: 'IBM Plex Mono', monospace; }
+      .section p { font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; orphans: 3; widows: 3; margin-bottom: 10px; text-align: justify; }
+      @media print { body { padding: 0; } .cover-page { min-height: 0; height: calc(100vh - 36mm); } }
+    </style>
+  </head><body>`;
+
+  html += `<div class="cover-page"><h1>${escapeHtml(projectName)}</h1>`;
+  html += `<div class="subtitle">${language === "am" ? "የንግድ ሰነድ" : "Professional Document"}</div>`;
+  if (contents["cover"]) html += `<div class="cover-content">${escapeHtml(stripMarkdown(contents["cover"]))}</div>`;
+  html += `<div class="date">${today}</div><div class="branding">Powered by ZEBRA</div></div>`;
+
+  html += `<div class="toc-page"><h2>${language === "am" ? "ማውጫ" : "Table of Contents"}</h2>`;
+  for (const node of nodes) {
+    if (!contents[node.id] && node.id !== "cover") continue;
+    const title = customTitles[node.id] || (language === "am" && node.titleAm ? node.titleAm : node.title);
+    html += `<div class="toc-item"><div><span class="num">${escapeHtml(node.id)}</span>${escapeHtml(title)}</div></div>`;
+  }
+  html += `</div>`;
+
+  for (const node of nodes) {
+    const content = stripMarkdown(contents[node.id] || "");
+    if (!content && node.id !== "cover") continue;
+    const title = customTitles[node.id] || (language === "am" && node.titleAm ? node.titleAm : node.title);
+    html += `<div class="section"><h2><span class="num">${escapeHtml(node.id)}.</span> ${escapeHtml(title)}</h2>`;
+    for (const paragraph of content.split(/\n{2,}/)) {
+      if (paragraph.trim()) html += `<p>${escapeHtml(paragraph.trim())}</p>`;
+    }
+    html += `</div>`;
+  }
+
+  return `${html}</body></html>`;
+}
+
 const flattenNodes = (nodes: OutlineNode[]): OutlineNode[] => {
   const result: OutlineNode[] = [];
   for (const node of nodes) {
@@ -42,75 +110,7 @@ export function exportPDF(
   customTitles: Record<string, string>,
   language: "en" | "am"
 ) {
-  const nodes = flattenNodes(outline);
-  const today = language === "am"
-    ? new Date().toLocaleDateString("am-ET")
-    : new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
-
-  let html = `<!DOCTYPE html><html><head>
-    <meta charset="utf-8">
-    <title>${projectName}</title>
-    <style>
-      @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Ethiopic:wght@400;600;700&family=Space+Grotesk:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@400&display=swap');
-      * { margin: 0; padding: 0; box-sizing: border-box; }
-      body { font-family: 'Noto Sans Ethiopic', 'Space Grotesk', sans-serif; color: #222; line-height: 1.7; }
-      @page { margin: 18mm 16mm; }
-
-      .cover-page {
-        min-height: 240mm; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center;
-        break-after: page; page-break-after: always; border: 3px solid #364954; margin: 0; padding: 40px; position: relative;
-      }
-      .cover-page h1 { font-size: 30px; color: #364954; margin-bottom: 8px; font-weight: 700; }
-      .cover-page .subtitle { font-size: 14px; letter-spacing: 3px; text-transform: uppercase; color: #FF7A1A; margin-bottom: 30px; font-family: 'IBM Plex Mono', monospace; }
-      .cover-page .cover-content { font-size: 13px; color: #555; white-space: pre-wrap; margin-top: 20px; max-width: 500px; }
-      .cover-page .date { font-size: 13px; color: #888; margin-top: 40px; }
-      .cover-page .branding { position: absolute; bottom: 40px; font-size: 10px; color: #bbb; letter-spacing: 2px; text-transform: uppercase; }
-
-      .toc-page { page-break-after: always; padding: 50px 40px; }
-      .toc-page h2 { font-size: 22px; color: #364954; margin-bottom: 20px; border-bottom: 3px solid #FF7A1A; padding-bottom: 10px; }
-      .toc-item { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px dotted #ccc; font-size: 13px; }
-      .toc-item .num { color: #999; font-size: 11px; margin-right: 10px; font-family: 'IBM Plex Mono', monospace; }
-
-      .section { margin-bottom: 24px; break-inside: auto; page-break-inside: auto; }
-      .section h2 { break-after: avoid-page; page-break-after: avoid; font-size: 18px; color: #364954; border-bottom: 2px solid #FF7A1A; padding-bottom: 6px; margin-bottom: 14px; }
-      .section .num { color: #999; font-size: 11px; margin-right: 6px; font-family: 'IBM Plex Mono', monospace; }
-      .section p { font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; orphans: 3; widows: 3; margin-bottom: 10px; text-align: justify; }
-
-      @media print {
-        body { padding: 0; }
-        .cover-page { min-height: 0; height: calc(100vh - 36mm); }
-      }
-    </style>
-  </head><body>`;
-
-  // Cover page
-  html += `<div class="cover-page"><h1>${escapeHtml(projectName)}</h1>`;
-  html += `<div class="subtitle">${language === "am" ? "የንግድ ሰነድ" : "Professional Document"}</div>`;
-  if (contents["cover"]) html += `<div class="cover-content">${escapeHtml(stripMarkdown(contents["cover"]))}</div>`;
-  html += `<div class="date">${today}</div>`;
-  html += `<div class="branding">Powered by ZEBRA</div>`;
-  html += `</div>`;
-
-  // TOC
-  html += `<div class="toc-page"><h2>${language === "am" ? "ማውጫ" : "Table of Contents"}</h2>`;
-  for (const node of nodes) {
-    if (!contents[node.id] && node.id !== "cover") continue;
-    const title = customTitles[node.id] || (language === "am" && node.titleAm ? node.titleAm : node.title);
-    html += `<div class="toc-item"><div><span class="num">${escapeHtml(node.id)}</span>${escapeHtml(title)}</div></div>`;
-  }
-  html += `</div>`;
-
-  // Sections
-  for (const node of nodes) {
-    const content = stripMarkdown(contents[node.id] || "");
-    if (!content && node.id !== "cover") continue;
-    const title = customTitles[node.id] || (language === "am" && node.titleAm ? node.titleAm : node.title);
-    html += `<div class="section"><h2><span class="num">${escapeHtml(node.id)}.</span> ${escapeHtml(title)}</h2>`;
-    if (content) html += `<p>${escapeHtml(content)}</p>`;
-    html += `</div>`;
-  }
-
-  html += `</body></html>`;
+  const html = buildPDFDocument(projectName, outline, contents, customTitles, language);
 
   const printWindow = window.open("", "_blank");
   if (!printWindow) return;
