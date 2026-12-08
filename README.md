@@ -52,7 +52,7 @@ In `frontend/.env`, set the Supabase project URL and publishable key. Keep the A
 VITE_API_URL=http://localhost:3001
 ```
 
-In `backend/.env`, set the PostgreSQL connection and local development options:
+Copy [backend/.env.example](backend/.env.example) to `backend/.env`, then set the PostgreSQL connection and local development options:
 
 ```env
 DATABASE_URL=postgresql://zebra_app:YOUR_URL_ENCODED_PASSWORD@127.0.0.1:5432/zebra_bp
