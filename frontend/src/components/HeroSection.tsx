@@ -7,7 +7,7 @@ import zebraHero from "@/assets/zebra-hero.jpg";
 const HeroSection = () => {
   const navigate = useNavigate();
   return (
-    <section className="relative min-h-screen flex items-center overflow-hidden">
+    <section className="relative min-h-[calc(100svh-3.5rem)] sm:min-h-[calc(100svh-4rem)] flex items-center overflow-hidden">
       {/* Background image with overlay */}
       <div className="absolute inset-0">
         <img
@@ -16,32 +16,32 @@ const HeroSection = () => {
           className="w-full h-full object-cover"
           loading="eager"
         />
-        <div className="absolute inset-0 bg-gradient-to-r from-background via-background/90 to-background/40" />
+        <div className="absolute inset-0 bg-gradient-to-r from-background via-background/95 to-background/55" />
       </div>
 
-      <div className="container relative z-10 py-24">
-        <div className="max-w-3xl">
+      <div className="container relative z-10 py-20 sm:py-24">
+        <div className="max-w-4xl">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6 }}
           >
-            <p className="font-mono text-sm tracking-[0.3em] uppercase text-muted-foreground mb-6">
-              Digital Studio for Ethiopia
+            <p className="font-mono text-xs sm:text-sm tracking-[0.2em] sm:tracking-[0.25em] uppercase text-primary mb-5 sm:mb-6">
+              Business planning for Ethiopia
             </p>
           </motion.div>
 
           <motion.h1
-            className="text-6xl md:text-8xl lg:text-9xl font-display font-bold tracking-tighter leading-[0.85] mb-8 text-foreground"
+            className="text-5xl sm:text-6xl md:text-7xl lg:text-8xl font-display font-extrabold tracking-[-0.045em] leading-[1.02] mb-6 sm:mb-8 text-foreground"
             initial={{ opacity: 0, y: 40 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.8, delay: 0.1 }}
           >
-            ZEBRA
+            From business idea to <span className="text-primary">bank-ready plan.</span>
           </motion.h1>
 
           <motion.div
-            className="w-24 h-1 bg-foreground mb-8"
+            className="w-16 h-1 bg-primary mb-6 sm:mb-8"
             initial={{ scaleX: 0 }}
             animate={{ scaleX: 1 }}
             transition={{ duration: 0.6, delay: 0.4 }}
@@ -49,27 +49,26 @@ const HeroSection = () => {
           />
 
           <motion.p
-            className="text-lg md:text-xl text-muted-foreground max-w-xl leading-relaxed mb-12"
+            className="text-base sm:text-lg md:text-xl text-muted-foreground max-w-2xl leading-relaxed mb-8 sm:mb-10"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ duration: 0.6, delay: 0.5 }}
           >
-            Architect, structure, and draft comprehensive feasibility studies 
-            and business plans tailored for the Ethiopian market. AI-powered. 
-            Bank-ready.
+            Create a tailored feasibility study or business plan with local market
+            insight, practical financials, and AI-guided support.
           </motion.p>
 
           <motion.div
-            className="flex flex-col sm:flex-row gap-4"
+            className="flex flex-col sm:flex-row gap-3 sm:gap-4"
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.7 }}
           >
-            <Button size="lg" className="group text-lg px-8 py-6" onClick={() => navigate("/phase1")}>
-              Start Architecting
+            <Button size="lg" className="group w-full sm:w-auto text-base px-7 py-6" onClick={() => navigate("/phase1")}>
+              Start your plan
               <ArrowRight className="ml-2 h-5 w-5 transition-transform group-hover:translate-x-1" />
             </Button>
-            <Button variant="outline" size="lg" className="text-lg px-8 py-6 border-foreground/20 text-foreground hover:bg-foreground/10" onClick={() => navigate("/marketplace")}>
+            <Button variant="outline" size="lg" className="w-full sm:w-auto text-base px-7 py-6 border-foreground/20 text-foreground hover:bg-foreground/10" onClick={() => navigate("/marketplace")}>
               Explore Marketplace
             </Button>
           </motion.div>
