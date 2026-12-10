@@ -56,12 +56,16 @@ const Navbar = () => {
         <div className="hidden md:flex items-center gap-6 lg:gap-8">
           {navLinks.map((link) => (
             link.href ? (
-              <a key={link.label} href={link.href} className="text-sm font-mono text-muted-foreground hover:text-foreground transition-colors">{link.label}</a>
+              <a key={link.label} href={link.href} className="text-sm font-medium tracking-wide text-muted-foreground hover:text-foreground transition-colors">{link.label}</a>
             ) : (
-              <button key={link.label} onClick={link.onClick} className="text-sm font-mono text-muted-foreground hover:text-foreground transition-colors">{link.label}</button>
+              <button key={link.label} onClick={link.onClick} className="text-sm font-medium tracking-wide text-muted-foreground hover:text-foreground transition-colors">{link.label}</button>
             )
           ))}
-          <button onClick={toggleTheme} className="p-1.5 rounded hover:bg-secondary transition-colors">
+          <button
+            onClick={toggleTheme}
+            className="p-1.5 rounded hover:bg-secondary transition-colors"
+            aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+          >
             {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
           {isAdmin && (
@@ -88,7 +92,7 @@ const Navbar = () => {
           )}
           <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
             <SheetTrigger asChild>
-              <button className="p-1.5">
+              <button className="p-1.5" aria-label="Open navigation menu">
                 <Menu className="h-5 w-5" />
               </button>
             </SheetTrigger>
@@ -99,12 +103,16 @@ const Navbar = () => {
               <div className="flex flex-col p-6 gap-1">
                 {navLinks.map((link) => (
                   link.href ? (
-                    <a key={link.label} href={link.href} className="text-sm font-mono py-3 px-3 rounded-sm hover:bg-secondary transition-colors" onClick={() => setMobileOpen(false)}>{link.label}</a>
+                    <a key={link.label} href={link.href} className="text-sm font-medium tracking-wide py-3 px-3 rounded-sm hover:bg-secondary transition-colors" onClick={() => setMobileOpen(false)}>{link.label}</a>
                   ) : (
-                    <button key={link.label} className="text-sm font-mono text-left py-3 px-3 rounded-sm hover:bg-secondary transition-colors" onClick={() => { setMobileOpen(false); link.onClick?.(); }}>{link.label}</button>
+                    <button key={link.label} className="text-sm font-medium tracking-wide text-left py-3 px-3 rounded-sm hover:bg-secondary transition-colors" onClick={() => { setMobileOpen(false); link.onClick?.(); }}>{link.label}</button>
                   )
                 ))}
-                <button className="text-sm font-mono text-left py-3 px-3 rounded-sm hover:bg-secondary transition-colors flex items-center gap-2" onClick={toggleTheme}>
+                <button
+                  className="text-sm font-medium tracking-wide text-left py-3 px-3 rounded-sm hover:bg-secondary transition-colors flex items-center gap-2"
+                  onClick={toggleTheme}
+                  aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+                >
                   {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />} Toggle Theme
                 </button>
                 {isAdmin && (
