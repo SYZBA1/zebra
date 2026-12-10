@@ -14,8 +14,8 @@ export default {
     },
     extend: {
       fontFamily: {
-        display: ['"Space Grotesk"', 'sans-serif'],
-        body: ['"Space Grotesk"', 'sans-serif'],
+        display: ['"Manrope"', '"Noto Sans Ethiopic"', 'sans-serif'],
+        body: ['"DM Sans"', '"Noto Sans Ethiopic"', 'sans-serif'],
         mono: ['"IBM Plex Mono"', 'monospace'],
       },
       colors: {
