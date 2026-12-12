@@ -112,6 +112,18 @@ async function main() {
   };
   let total = 0;
   try {
+    const sourceErrors = await Promise.all(tables.map(async (table) => {
+      const { error } = await supabase.from(table).select("*").limit(0);
+      return error ? `${table}: ${error.message}` : null;
+    }));
+    const unavailableTables = sourceErrors.filter((error): error is string => error !== null);
+    if (unavailableTables.length) {
+      throw new Error(
+        `Source preflight failed; no rows were imported. Could not read public tables: ${unavailableTables.join("; ")}. `
+        + "Verify SUPABASE_URL points to the project containing these tables and that its API schema cache is current."
+      );
+    }
+
     for (const table of tables) {
       const rows = await copyTable(table);
       total += rows;
