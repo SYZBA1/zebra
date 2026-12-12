@@ -61,7 +61,12 @@ function quoteIdentifier(identifier: string): string {
   return `"${identifier}"`;
 }
 
-function normalizeValue(table: string, column: string, value: unknown): unknown {
+function normalizeValue(
+  table: string,
+  column: string,
+  value: unknown,
+  targetType: string | undefined
+): unknown {
   if (table === "knowledge_chunks" && column === "embedding" && typeof value === "string") {
     const parsed: unknown = JSON.parse(value);
     if (!Array.isArray(parsed) || parsed.length !== 1024
@@ -69,6 +74,9 @@ function normalizeValue(table: string, column: string, value: unknown): unknown 
       throw new Error("Encountered an invalid 1024-dimension knowledge embedding");
     }
     return parsed;
+  }
+  if (value !== null && (targetType === "json" || targetType === "jsonb")) {
+    return JSON.stringify(value);
   }
   return value;
 }
@@ -78,7 +86,33 @@ async function main() {
   const supabase = createClient(sourceUrl!, (publicOnly ? publicKey : serviceRoleKey)!, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+  const targetColumns = new Map<(typeof tables)[number], Map<string, {
+    column_name: string;
+    data_type: string;
+    is_nullable: string;
+    column_default: string | null;
+    is_identity: string;
+    is_generated: string;
+  }>>();
+  for (const table of selectedTables) {
+    const { rows } = await pool.query<{
+      column_name: string;
+      data_type: string;
+      is_nullable: string;
+      column_default: string | null;
+      is_identity: string;
+      is_generated: string;
+    }>(
+      `SELECT column_name, data_type, is_nullable, column_default, is_identity, is_generated
+       FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = $1`,
+      [table]
+    );
+    targetColumns.set(table, new Map(rows.map((column) => [column.column_name, column])));
+  }
   const copyTable = async (table: (typeof tables)[number]): Promise<number> => {
+    const columnsInTarget = targetColumns.get(table);
+    if (!columnsInTarget?.size) throw new Error(`Local PostgreSQL table public.${table} does not exist`);
     let start = 0;
     let copied = 0;
 
@@ -100,7 +134,12 @@ async function main() {
         const values: unknown[] = [];
         const valueRows = data.map((row) => {
           const placeholders = columns.map((column) => {
-            values.push(normalizeValue(table, column, row[column as keyof typeof row]));
+            values.push(normalizeValue(
+              table,
+              column,
+              row[column as keyof typeof row],
+              columnsInTarget.get(column)?.data_type
+            ));
             return `$${values.length}`;
           });
           return `(${placeholders.join(", ")})`;
@@ -125,8 +164,26 @@ async function main() {
   let total = 0;
   try {
     const sourceErrors = await Promise.all(selectedTables.map(async (table) => {
-      const { error } = await supabase.from(table).select("*").limit(0);
-      return error ? `${table}: ${error.message}` : null;
+      const { data, error } = await supabase.from(table).select("*").limit(1);
+      if (error) return `${table}: ${error.message}`;
+
+      const columnsInTarget = targetColumns.get(table);
+      if (!columnsInTarget?.size) return `${table}: local PostgreSQL table does not exist`;
+      if (!data?.length) return null;
+
+      const sourceColumnNames = Object.keys(data[0]);
+      const sourceOnly = sourceColumnNames.filter((column) => !columnsInTarget.has(column));
+      const missingRequired = [...columnsInTarget.values()]
+        .filter((column) => !sourceColumnNames.includes(column.column_name)
+          && column.is_nullable === "NO"
+          && column.column_default === null
+          && column.is_identity !== "YES"
+          && column.is_generated === "NEVER")
+        .map((column) => column.column_name);
+      if (sourceOnly.length || missingRequired.length) {
+        return `${table}: schema mismatch (source-only: ${sourceOnly.join(",")}; required target-only: ${missingRequired.join(",")})`;
+      }
+      return null;
     }));
     const unavailableTables = sourceErrors.filter((error): error is string => error !== null);
     if (unavailableTables.length) {
