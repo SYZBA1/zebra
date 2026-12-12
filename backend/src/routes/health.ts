@@ -1,8 +1,8 @@
 import { Router, Request, Response } from "express";
-import { createClient } from "@supabase/supabase-js";
+import pool from "../lib/db";
 import { authMiddleware } from "../middleware/authMiddleware";
 import { generateContent, GeminiTool } from "../lib/ai";
-import { embedQuery } from "../lib/embeddings";
+import { searchKnowledge } from "../lib/knowledge-search";
 
 const router = Router();
 
@@ -57,10 +57,6 @@ const DIAGNOSE_TOOL: GeminiTool = {
 };
 
 router.post("/health-diagnose", authMiddleware, async (req: Request, res: Response): Promise<void> => {
-  const supabase = createClient(
-    process.env.SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-  );
   try {
     const { businessName, sector, language = "en", answers, projectId } = req.body;
 
@@ -75,22 +71,16 @@ router.post("/health-diagnose", authMiddleware, async (req: Request, res: Respon
       .map(([q, a]) => `${q}: ${a}`)
       .join("; ");
 
-    const embedding = await embedQuery(`Business health diagnosis for ${sector}: ${summary}`);
-    if (embedding) {
-      try {
-        const { data } = await supabase.rpc("match_knowledge", {
-          query_embedding: embedding,
-          match_count: 6,
-          filter_language: language,
-        });
-        if (data?.length) {
-          knowledge = data
-            .map((r: { content: string }, i: number) => `[Ref ${i + 1}] ${r.content}`)
-            .join("\n\n---\n\n");
-        }
-      } catch (e) {
-        console.error("RAG retrieval failed:", e);
-      }
+    const matches = await searchKnowledge(
+      `Business health diagnosis for ${sector}: ${summary}`,
+      6,
+      language,
+      sector
+    );
+    if (matches.length) {
+      knowledge = matches
+        .map((row, i) => `[Ref ${i + 1}] ${row.content}`)
+        .join("\n\n---\n\n");
     }
 
     const langLine =
@@ -140,28 +130,29 @@ ${Object.entries(answers as Record<string, string>)
     };
 
     // Persist to health_assessments table
-    const { data: assessment, error: insErr } = await supabase
-      .from("health_assessments")
-      .insert({
-        user_id: req.user!.id,
-        project_id: projectId ?? null,
-        business_name: businessName,
+    const { rows } = await pool.query<{ id: string }>(
+      `INSERT INTO public.health_assessments
+        (user_id, project_id, business_name, sector, language, answers, overall_score,
+         rating, pillar_scores, gaps, solutions, summary)
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9::jsonb, $10::jsonb, $11::jsonb, $12)
+       RETURNING id`,
+      [
+        req.user!.id,
+        projectId ?? null,
+        businessName,
         sector,
         language,
-        answers,
-        overall_score: diagnosis.overall_score,
-        rating: diagnosis.rating,
-        pillar_scores: diagnosis.pillar_scores,
-        gaps: diagnosis.gaps,
-        solutions: diagnosis.gaps.flatMap((g) => g.solutions),
-        summary: diagnosis.summary,
-      })
-      .select()
-      .single();
+        JSON.stringify(answers),
+        diagnosis.overall_score,
+        diagnosis.rating,
+        JSON.stringify(diagnosis.pillar_scores),
+        JSON.stringify(diagnosis.gaps),
+        JSON.stringify(diagnosis.gaps.flatMap((gap) => gap.solutions)),
+        diagnosis.summary,
+      ]
+    );
 
-    if (insErr) console.error("Save assessment error:", insErr);
-
-    res.json({ ok: true, assessment_id: assessment?.id, ...diagnosis });
+    res.json({ ok: true, assessment_id: rows[0].id, ...diagnosis });
   } catch (err: unknown) {
     const error = err as Error & { status?: number };
     console.error("health-diagnose route error:", error);

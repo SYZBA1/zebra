@@ -163,9 +163,13 @@ CREATE TABLE IF NOT EXISTS public.chat_conversations (
   user_id uuid NOT NULL,
   title text NOT NULL DEFAULT 'New chat',
   language text NOT NULL DEFAULT 'en',
+  metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+
+ALTER TABLE public.chat_conversations
+  ADD COLUMN IF NOT EXISTS metadata jsonb NOT NULL DEFAULT '{}'::jsonb;
 
 CREATE TABLE IF NOT EXISTS public.chat_messages (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

@@ -1,14 +1,10 @@
 import { Router, Request, Response } from "express";
-import { createClient } from "@supabase/supabase-js";
+import pool from "../lib/db";
 import { sendEmail, escapeHtml } from "../lib/email";
 
 const router = Router();
 
 router.post("/feedback", async (req: Request, res: Response): Promise<void> => {
-  const supabase = createClient(
-    process.env.SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-  );
   try {
     const name    = String(req.body.name    ?? "").slice(0, 100).trim();
     const email   = String(req.body.email   ?? "").slice(0, 255).trim();
@@ -20,14 +16,11 @@ router.post("/feedback", async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
-    // Persist to visitor_feedback table
-    const { error: dbErr } = await supabase.from("visitor_feedback").insert({
-      name:    name    || null,
-      email:   email   || null,
-      rating,
-      comment: comment || null,
-    });
-    if (dbErr) console.error("DB insert error:", dbErr);
+    await pool.query(
+      `INSERT INTO public.visitor_feedback (name, email, rating, comment)
+       VALUES ($1, $2, $3, $4)`,
+      [name || null, email || null, rating, comment || null]
+    );
 
     // Send email notification via Resend (direct — no Lovable gateway)
     const recipient = process.env.FEEDBACK_RECIPIENT_EMAIL;

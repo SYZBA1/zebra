@@ -1,5 +1,5 @@
 import { Router, Request, Response } from "express";
-import { createClient } from "@supabase/supabase-js";
+import pool from "../lib/db";
 import { authMiddleware } from "../middleware/authMiddleware";
 import { adminMiddleware } from "../middleware/adminMiddleware";
 import { embedBatch } from "../lib/embeddings";
@@ -18,15 +18,44 @@ interface IngestDoc {
 // Max characters per embedding batch (~32K chars ≈ ~8K tokens, safe for Voyage free tier)
 const MAX_BATCH_CHARS = 32000;
 
+async function embedChunks(chunks: string[]): Promise<number[][]> {
+  const embeddings: number[][] = [];
+  let pending: string[] = [];
+  let pendingChars = 0;
+  let voyageCallCount = 0;
+
+  const flush = async () => {
+    if (!pending.length) return;
+    if (voyageCallCount > 0) {
+      await new Promise((resolve) => setTimeout(resolve, 65000));
+    }
+
+    const batch = await embedBatch(pending, "document");
+    if (batch.length !== pending.length) {
+      throw new Error("Embedding service returned an unexpected number of vectors");
+    }
+    embeddings.push(...batch);
+    voyageCallCount++;
+    pending = [];
+    pendingChars = 0;
+  };
+
+  for (const chunk of chunks) {
+    if (pendingChars + chunk.length > MAX_BATCH_CHARS && pending.length) {
+      await flush();
+    }
+    pending.push(chunk);
+    pendingChars += chunk.length;
+  }
+  await flush();
+  return embeddings;
+}
+
 router.post(
   "/knowledge/ingest",
   authMiddleware,
   adminMiddleware,
   async (req: Request, res: Response): Promise<void> => {
-    const supabase = createClient(
-      process.env.SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!
-    );
     try {
       const { documents, replace = true }: { documents: IngestDoc[]; replace?: boolean } = req.body;
 
@@ -35,83 +64,74 @@ router.post(
         return;
       }
 
-      // If replace=true, delete existing docs with the same source before re-inserting
-      if (replace) {
-        for (const doc of documents) {
-          if (doc.source) {
-            await supabase.from("knowledge_documents").delete().eq("source", doc.source);
-          }
-        }
+      if (documents.some((doc) =>
+        !doc || typeof doc.title !== "string" || !doc.title.trim() ||
+        !Array.isArray(doc.chunks) || doc.chunks.length === 0 ||
+        doc.chunks.some((chunk) => typeof chunk !== "string" || chunk.length === 0)
+      )) {
+        res.status(400).json({ error: "Each document must have a title and at least one non-empty text chunk" });
+        return;
       }
 
       const results: Array<{ document: string; chunks_inserted: number }> = [];
 
       for (const doc of documents) {
-        if (!doc.title || !Array.isArray(doc.chunks) || doc.chunks.length === 0) {
-          console.warn("Skipping doc with missing title or chunks:", doc.title);
-          continue;
-        }
-
-        // Insert document record
-        const { data: docRow, error: docErr } = await supabase
-          .from("knowledge_documents")
-          .insert({
-            title:        doc.title,
-            source:       doc.source  ?? null,
-            sector:       doc.sector  ?? null,
-            language:     doc.language ?? "en",
-            description:  doc.description ?? null,
-            total_chunks: doc.chunks.length,
-          })
-          .select()
-          .single();
-
-        if (docErr) {
-          throw new Error(`Insert doc failed: ${docErr.message}`);
-        }
-
-        // Batch embed chunks respecting MAX_BATCH_CHARS
-        // Voyage free tier: 3 RPM — sleep 65s between API calls
-        let idx = 0;
-        let pending: string[] = [];
-        let pendingChars = 0;
-        let voyageCallCount = 0;
-
-        const flush = async () => {
-          if (!pending.length) return;
-
-          // Rate-limit: sleep 65s between Voyage calls (free tier = 3 RPM)
-          if (voyageCallCount > 0) {
-            await new Promise((r) => setTimeout(r, 65000));
+        const embeddings = await embedChunks(doc.chunks);
+        const client = await pool.connect();
+        let documentId: string;
+        try {
+          await client.query("BEGIN");
+          if (replace && doc.source) {
+            await client.query(
+              "DELETE FROM public.knowledge_documents WHERE source = $1",
+              [doc.source]
+            );
           }
-          voyageCallCount++;
+          const { rows } = await client.query<{ id: string }>(
+            `INSERT INTO public.knowledge_documents
+              (title, source, sector, language, description, total_chunks)
+             VALUES ($1, $2, $3, $4, $5, $6)
+             RETURNING id`,
+            [
+              doc.title.trim(),
+              doc.source ?? null,
+              doc.sector ?? null,
+              doc.language ?? "en",
+              doc.description ?? null,
+              doc.chunks.length,
+            ]
+          );
+          documentId = rows[0].id;
 
-          const embeddings = await embedBatch(pending, "document");
-          const rows = pending.map((content, j) => ({
-            document_id:  docRow.id,
-            chunk_index:  idx + j,
-            content,
-            embedding:    embeddings[j] as unknown,
-            metadata:     { source: doc.source, title: doc.title },
-          }));
-
-          const { error: chunkErr } = await supabase.from("knowledge_chunks").insert(rows);
-          if (chunkErr) throw new Error(`Insert chunks failed: ${chunkErr.message}`);
-
-          idx += pending.length;
-          pending = [];
-          pendingChars = 0;
-        };
-
-        for (const chunk of doc.chunks) {
-          if (pendingChars + chunk.length > MAX_BATCH_CHARS && pending.length) {
-            await flush();
+          for (let start = 0; start < doc.chunks.length; start += 100) {
+            const batchChunks = doc.chunks.slice(start, start + 100);
+            const values: unknown[] = [];
+            const valueRows = batchChunks.map((content, offset) => {
+              const index = start + offset;
+              const base = values.length;
+              values.push(
+                documentId,
+                index,
+                content,
+                JSON.stringify({ source: doc.source, title: doc.title, sector: doc.sector }),
+                embeddings[index]
+              );
+              return `($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}::jsonb, $${base + 5}::real[])`;
+            });
+            await client.query(
+              `INSERT INTO public.knowledge_chunks
+                (document_id, chunk_index, content, metadata, embedding)
+               VALUES ${valueRows.join(", ")}`,
+              values
+            );
           }
-          pending.push(chunk);
-          pendingChars += chunk.length;
+          await client.query("COMMIT");
+        } catch (error) {
+          await client.query("ROLLBACK");
+          throw error;
+        } finally {
+          client.release();
         }
-        await flush();
-
         results.push({ document: doc.title, chunks_inserted: doc.chunks.length });
       }
 

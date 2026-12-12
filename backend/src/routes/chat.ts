@@ -1,8 +1,8 @@
 import { Router, Request, Response } from "express";
-import { createClient } from "@supabase/supabase-js";
+import pool from "../lib/db";
 import { authMiddleware } from "../middleware/authMiddleware";
 import { generateContent, GeminiTool } from "../lib/ai";
-import { embedQuery } from "../lib/embeddings";
+import { searchKnowledge } from "../lib/knowledge-search";
 
 const router = Router();
 
@@ -45,12 +45,6 @@ const APPOINTMENT_TOOL: GeminiTool = {
 };
 
 router.post("/chat", authMiddleware, async (req: Request, res: Response): Promise<void> => {
-  // Create supabase client inside handler so env vars are loaded
-  const supabase = createClient(
-    process.env.SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-  );
-
   try {
     const { conversationId: incomingId, message, language = "en", sectorId } = req.body;
 
@@ -63,63 +57,48 @@ router.post("/chat", authMiddleware, async (req: Request, res: Response): Promis
     let conversationId = incomingId as string | undefined;
 
     if (!conversationId) {
-      const { data: conv } = await supabase
-        .from("chat_conversations")
-        .insert({
-          user_id: userId,
-          language,
-          title: message.slice(0, 60),
-          metadata: sectorId ? { sector_id: sectorId } : {},
-        })
-        .select("id")
-        .single();
-      conversationId = conv?.id;
+      const { rows } = await pool.query<{ id: string }>(
+        `INSERT INTO public.chat_conversations (user_id, language, title, metadata)
+         VALUES ($1, $2, $3, $4::jsonb)
+         RETURNING id`,
+        [userId, language, message.slice(0, 60), JSON.stringify(sectorId ? { sector_id: sectorId } : {})]
+      );
+      conversationId = rows[0].id;
+    } else {
+      const { rowCount } = await pool.query(
+        "SELECT id FROM public.chat_conversations WHERE id = $1 AND user_id = $2",
+        [conversationId, userId]
+      );
+      if (!rowCount) {
+        res.status(404).json({ error: "Conversation not found" });
+        return;
+      }
     }
 
-    await supabase.from("chat_messages").insert({
-      conversation_id: conversationId,
-      user_id: userId,
-      role: "user",
-      content: message,
-    });
+    await pool.query(
+      `INSERT INTO public.chat_messages (conversation_id, user_id, role, content)
+       VALUES ($1, $2, 'user', $3)`,
+      [conversationId, userId, message]
+    );
 
-    const { data: history } = await supabase
-      .from("chat_messages")
-      .select("role, content")
-      .eq("conversation_id", conversationId)
-      .order("created_at", { ascending: true })
-      .limit(30);
+    const { rows: history } = await pool.query<{ role: string; content: string }>(
+      `SELECT role, content FROM public.chat_messages
+       WHERE conversation_id = $1 AND user_id = $2
+       ORDER BY created_at ASC LIMIT 30`,
+      [conversationId, userId]
+    );
 
     let knowledgeContext = "";
-    const embedding = await embedQuery(message);
-    if (embedding) {
-      try {
-        const { data: chunks } = sectorId
-          ? await supabase.rpc("match_knowledge_by_sector", {
-              query_embedding: embedding,
-              sector_id: sectorId,
-              match_count: 5,
-              filter_language: language,
-            })
-          : await supabase.rpc("match_knowledge", {
-              query_embedding: embedding,
-              match_count: 4,
-              filter_language: language,
-            });
-
-        if (chunks?.length) {
-          knowledgeContext =
-            "\n\nKNOWLEDGE_CONTEXT:\n" +
-            chunks.map((c: { content: string }, i: number) => `[${i + 1}] ${c.content}`).join("\n\n");
-        }
-      } catch (e) {
-        console.warn("RAG retrieval failed:", e);
-      }
+    const chunks = await searchKnowledge(message, sectorId ? 5 : 4, language, sectorId);
+    if (chunks.length) {
+      knowledgeContext =
+        "\n\nKNOWLEDGE_CONTEXT:\n" +
+        chunks.map((chunk, i) => `[${i + 1}] ${chunk.content}`).join("\n\n");
     }
 
     const messages = [
       { role: "system", content: SYSTEM_PROMPT + knowledgeContext },
-      ...(history ?? []).map((m: { role: string; content: string }) => ({
+      ...history.map((m) => ({
         role: m.role,
         content: m.content,
       })),
@@ -140,13 +119,15 @@ router.post("/chat", authMiddleware, async (req: Request, res: Response): Promis
       }
     }
 
-    await supabase.from("chat_messages").insert({
-      conversation_id: conversationId,
-      user_id: userId,
-      role: "assistant",
-      content: assistantContent,
-      metadata: appointmentRequest ? { appointment: appointmentRequest } : {},
-    });
+    await pool.query(
+      `INSERT INTO public.chat_messages (conversation_id, user_id, role, content, metadata)
+       VALUES ($1, $2, 'assistant', $3, $4::jsonb)`,
+      [conversationId, userId, assistantContent, JSON.stringify(appointmentRequest ? { appointment: appointmentRequest } : {})]
+    );
+    await pool.query(
+      "UPDATE public.chat_conversations SET updated_at = now() WHERE id = $1 AND user_id = $2",
+      [conversationId, userId]
+    );
 
     res.json({ conversationId, content: assistantContent, appointmentRequest });
   } catch (err: unknown) {

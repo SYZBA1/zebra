@@ -1,38 +1,21 @@
 import { Router, Request, Response } from "express";
-import { createClient } from "@supabase/supabase-js";
 import { authMiddleware } from "../middleware/authMiddleware";
 import { generateContentStream } from "../lib/ai";
-import { embedQuery } from "../lib/embeddings";
 import { buildDraftMessages } from "../lib/draft-prompt";
+import { searchKnowledge } from "../lib/knowledge-search";
 
 const router = Router();
 
 async function retrieveContext(
   query: string,
-  language: string
+  language: string,
+  sector?: string
 ): Promise<{ knowledge: string; sourceCount: number }> {
-  const supabase = createClient(
-    process.env.SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-  );
-  const embedding = await embedQuery(query);
-  if (!embedding) return { knowledge: "", sourceCount: 0 };
-
-  try {
-    const { data, error } = await supabase.rpc("match_knowledge", {
-      query_embedding: embedding,
-      match_count: 5,
-      filter_language: language,
-    });
-    if (error || !data?.length) return { knowledge: "", sourceCount: 0 };
-    const knowledge = data
-      .map((r: { content: string }, i: number) => `[Source ${i + 1}] ${r.content}`)
-      .join("\n\n---\n\n");
-    return { knowledge, sourceCount: data.length };
-  } catch (e) {
-    console.error("retrieveContext error:", e);
-    return { knowledge: "", sourceCount: 0 };
-  }
+  const rows = await searchKnowledge(query, 5, language, sector);
+  const knowledge = rows
+    .map((row, i) => `[Source ${i + 1}] ${row.content}`)
+    .join("\n\n---\n\n");
+  return { knowledge, sourceCount: rows.length };
 }
 
 router.post("/draft", authMiddleware, async (req: Request, res: Response): Promise<void> => {
@@ -56,7 +39,7 @@ router.post("/draft", authMiddleware, async (req: Request, res: Response): Promi
 
     // Retrieve RAG context
     const retrievalQuery = `${sectionTitle} for ${documentType} in ${sector} sector, project ${projectName}${typeof serviceDescription === "string" ? `: ${serviceDescription.slice(0, 300)}` : ""}`;
-    const { knowledge, sourceCount } = await retrieveContext(retrievalQuery, language);
+    const { knowledge, sourceCount } = await retrieveContext(retrievalQuery, language, sector);
     const messages = buildDraftMessages({
       sectionId,
       sectionTitle,
