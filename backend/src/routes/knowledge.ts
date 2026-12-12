@@ -89,8 +89,8 @@ router.post(
           }
           const { rows } = await client.query<{ id: string }>(
             `INSERT INTO public.knowledge_documents
-              (title, source, sector, language, description, total_chunks)
-             VALUES ($1, $2, $3, $4, $5, $6)
+                (title, source, sector, language, description, total_chunks, status, processed_at)
+               VALUES ($1, $2, $3, $4, $5, $6, 'processed', now())
              RETURNING id`,
             [
               doc.title.trim(),

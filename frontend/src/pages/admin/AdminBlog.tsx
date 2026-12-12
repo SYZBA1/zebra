@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { appDataApi } from "@/lib/app-data-api";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,38 +21,50 @@ export default function AdminBlog() {
 
   const load = async () => {
     setLoading(true);
-    const { data } = await supabase.from("blog_posts" as any).select("*").order("created_at", { ascending: false });
-    setRows(data || []);
-    setLoading(false);
+    try {
+      setRows(await appDataApi.admin.blogPosts());
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not load blog posts");
+    } finally {
+      setLoading(false);
+    }
   };
   useEffect(() => { load(); }, []);
 
   const create = async () => {
     if (!form.title) { toast.error("Title required"); return; }
-    const { data: { user } } = await supabase.auth.getUser();
-    const { error } = await supabase.from("blog_posts" as any).insert({
+    try {
+      await appDataApi.admin.createBlogPost({
       ...form,
       slug: slugify(form.title) + "-" + Date.now().toString(36),
-      author_id: user?.id,
-    });
-    if (error) { toast.error(error.message); return; }
-    toast.success("Post created");
-    setOpen(false);
-    setForm({ title: "", excerpt: "", content: "", cover_image_url: "", published: true });
-    load();
+      });
+      toast.success("Post created");
+      setOpen(false);
+      setForm({ title: "", excerpt: "", content: "", cover_image_url: "", published: true });
+      load();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not create post");
+    }
   };
 
   const remove = async (id: string) => {
     if (!confirm("Delete this post?")) return;
-    const { error } = await supabase.from("blog_posts" as any).delete().eq("id", id);
-    if (error) { toast.error(error.message); return; }
-    toast.success("Deleted");
-    load();
+    try {
+      await appDataApi.admin.deleteBlogPost(id);
+      toast.success("Deleted");
+      load();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not delete post");
+    }
   };
 
   const togglePublish = async (id: string, published: boolean) => {
-    await supabase.from("blog_posts" as any).update({ published: !published }).eq("id", id);
-    load();
+    try {
+      await appDataApi.admin.setBlogPublished(id, !published);
+      load();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not update post");
+    }
   };
 
   return (

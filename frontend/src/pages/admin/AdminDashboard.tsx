@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { appDataApi } from "@/lib/app-data-api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Users, CalendarCheck, MessageSquareQuote, Store, Newspaper, Wallet, FileText, TrendingUp } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -22,30 +22,23 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     const load = async () => {
-      const [profiles, appts, fb, tpl, bud, posts, docs, pend, fbList, apList] = await Promise.all([
-        supabase.from("profiles").select("id", { count: "exact", head: true }),
-        supabase.from("consultant_appointments").select("id", { count: "exact", head: true }),
-        supabase.from("visitor_feedback").select("id", { count: "exact", head: true }),
-        supabase.from("marketplace_templates").select("id", { count: "exact", head: true }),
-        supabase.from("budgets" as any).select("id", { count: "exact", head: true }),
-        supabase.from("blog_posts" as any).select("id", { count: "exact", head: true }),
-        supabase.from("knowledge_documents").select("id", { count: "exact", head: true }),
-        supabase.from("consultant_appointments").select("id", { count: "exact", head: true }).eq("status", "pending"),
-        supabase.from("visitor_feedback").select("*").order("created_at", { ascending: false }).limit(5),
-        supabase.from("consultant_appointments").select("*").order("created_at", { ascending: false }).limit(5),
-      ]);
-      setStats({
-        users: profiles.count || 0,
-        appointments: appts.count || 0,
-        feedback: fb.count || 0,
-        templates: tpl.count || 0,
-        budgets: bud.count || 0,
-        posts: posts.count || 0,
-        documents: docs.count || 0,
-        pendingAppts: pend.count || 0,
-      });
-      setRecentFeedback(fbList.data || []);
-      setRecentAppts(apList.data || []);
+      try {
+        const data = await appDataApi.admin.dashboard();
+        setStats({
+          users: Number(data.users ?? 0),
+          appointments: Number(data.appointments ?? 0),
+          feedback: Number(data.feedback ?? 0),
+          templates: Number(data.templates ?? 0),
+          budgets: Number(data.budgets ?? 0),
+          posts: Number(data.posts ?? 0),
+          documents: Number(data.documents ?? 0),
+          pendingAppts: Number(data.pending_appointments ?? 0),
+        });
+        setRecentFeedback((data.recent_feedback ?? []) as any[]);
+        setRecentAppts((data.recent_appointments ?? []) as any[]);
+      } catch (error) {
+        console.error("Failed to load admin dashboard:", error);
+      }
     };
     load();
   }, []);

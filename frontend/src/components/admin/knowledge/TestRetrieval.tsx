@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { appDataApi } from "@/lib/app-data-api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -46,29 +46,7 @@ export default function TestRetrieval({ sectors }: Props) {
 
     setLoading(true);
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) throw new Error("Not authenticated");
-
-      // Generate embedding for the query
-      const VOYAGE_API_KEY = import.meta.env.VITE_VOYAGE_API_KEY;
-      if (!VOYAGE_API_KEY) {
-        toast.error("Voyage API key not configured");
-        return;
-      }
-
-      // For now, we'll use a direct RPC call to test retrieval
-      // In production, you'd want to embed the query properly
-      const { data: embedResponse } = await supabase
-        .rpc("match_knowledge_by_sector", {
-          query_embedding: new Array(1024).fill(0.1) as any, // Placeholder - would need real embedding
-          sector_id: sectorId,
-          match_count: 5,
-          filter_language: "en",
-        })
-        .limit(5);
-
-      // Alternative: Call an actual retrieval endpoint
-      // For this demo, we'll show the structure
+      const embedResponse = await appDataApi.knowledge.search(query.trim(), sectorId, "en") as RetrievedChunk[];
       setResults(embedResponse || []);
       setTested(true);
 
@@ -79,7 +57,7 @@ export default function TestRetrieval({ sectors }: Props) {
       }
     } catch (error) {
       console.error("Error:", error);
-      toast.error("Retrieval test failed");
+      toast.error(error instanceof Error ? error.message : "Retrieval test failed");
     } finally {
       setLoading(false);
     }

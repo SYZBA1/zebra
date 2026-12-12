@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Star, BadgeCheck, Download, Edit3, Loader2, ListTree } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { appDataApi } from "@/lib/app-data-api";
 import { createProject } from "@/lib/projects-api";
 import { toast } from "sonner";
 import { parseTemplateDocument, buildContentsFromTemplate } from "@/lib/parse-template";
@@ -56,9 +57,12 @@ export default function TemplatePreviewDialog({ template, open, onOpenChange }: 
     setFullDoc("");
     if (!template || !open) return;
     if (template.is_premium) return; // premium preview limited to outline metadata; full doc fetched at checkout
-    (supabase.rpc as any)("get_template_full_document", { _template_id: template.id }).then(({ data }: any) => {
-      if (typeof data === "string") setFullDoc(data);
-    });
+    appDataApi.marketplace.document(template.id)
+      .then(({ full_document }) => setFullDoc(full_document))
+      .catch((error: unknown) => {
+        console.error("Failed to load template preview:", error);
+        toast.error(error instanceof Error ? error.message : "Could not load template preview");
+      });
   }, [template?.id, open]);
 
   if (!template) return null;

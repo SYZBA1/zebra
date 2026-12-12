@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Smartphone, Building2, CreditCard, Copy, Loader2, CheckCircle2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { appDataApi } from "@/lib/app-data-api";
 import { toast } from "sonner";
 import { z } from "zod";
 
@@ -75,10 +76,9 @@ export default function BookExpertDialog({ expert, open, onOpenChange }: Props) 
     if (!session) { onOpenChange(false); navigate("/auth"); return; }
 
     setSubmitting(true);
-    const { error } = await supabase.from("expert_bookings").insert({
-      user_id: session.user.id,
+    try {
+      await appDataApi.expertBookings.create({
       expert_id: expert.id,
-      expert_user_id: expert.user_id ?? null,
       full_name: details.full_name,
       email: details.email,
       phone: details.phone || null,
@@ -89,12 +89,13 @@ export default function BookExpertDialog({ expert, open, onOpenChange }: Props) 
       amount_etb: Number(amount),
       payment_method: method!,
       transaction_ref: txRef.trim().toUpperCase(),
-      status: "pending_approval",
-    });
-    setSubmitting(false);
-    if (error) { toast.error(error.message); return; }
-
-    setStep("success");
+      });
+      setStep("success");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not submit booking");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (

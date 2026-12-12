@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { appDataApi } from "@/lib/app-data-api";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -29,23 +29,24 @@ export default function AdminPurchases() {
 
   const load = async () => {
     setLoading(true);
-    const { data } = await supabase
-      .from("template_purchases")
-      .select("*, marketplace_templates(title)")
-      .order("created_at", { ascending: false });
-    setRows((data as any) || []);
-    setLoading(false);
+    try {
+      setRows(await appDataApi.marketplace.purchases() as Purchase[]);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not load purchases");
+    } finally {
+      setLoading(false);
+    }
   };
   useEffect(() => { load(); }, []);
 
   const updateStatus = async (id: string, status: "approved" | "rejected") => {
-    const { error } = await supabase.from("template_purchases").update({
-      status,
-      delivered_at: status === "approved" ? new Date().toISOString() : null,
-    }).eq("id", id);
-    if (error) { toast.error(error.message); return; }
-    toast.success(status === "approved" ? "Approved & user notified" : "Marked as rejected");
-    load();
+    try {
+      await appDataApi.marketplace.updatePurchase(id, status);
+      toast.success(status === "approved" ? "Approved & user notified" : "Marked as rejected");
+      load();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not update purchase");
+    }
   };
 
   const filtered = rows.filter(r => filter === "all" ? true : filter === "pending" ? isPendingPurchaseStatus(r.status) : r.status === filter);

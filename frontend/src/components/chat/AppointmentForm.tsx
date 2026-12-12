@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
+import { appDataApi } from "@/lib/app-data-api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -50,8 +51,8 @@ export default function AppointmentForm({ conversationId, initialTopic, language
     const { data: { session } } = await supabase.auth.getSession();
     if (!session) { toast.error(t("Please sign in", "እባክዎ ይግቡ")); setSubmitting(false); return; }
 
-    const { error } = await supabase.from("consultant_appointments").insert({
-      user_id: session.user.id,
+    try {
+      await appDataApi.appointments.create({
       conversation_id: conversationId ?? null,
       full_name: parsed.data.full_name,
       email: parsed.data.email,
@@ -61,11 +62,14 @@ export default function AppointmentForm({ conversationId, initialTopic, language
       preferred_date: parsed.data.preferred_date || null,
       preferred_time: parsed.data.preferred_time || null,
       language,
-    });
-    setSubmitting(false);
-    if (error) { toast.error(error.message); return; }
-    toast.success(t("Appointment requested! We'll be in touch.", "ቀጠሮ ተመዝግቧል! በቅርቡ እንገናኛለን።"));
-    onBooked();
+      });
+      toast.success(t("Appointment requested! We'll be in touch.", "ቀጠሮ ተመዝግቧል! በቅርቡ እንገናኛለን።"));
+      onBooked();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t("Could not request an appointment", "ቀጠሮ ማስያዝ አልተቻለም"));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (

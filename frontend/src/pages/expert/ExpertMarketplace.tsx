@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { appDataApi } from "@/lib/app-data-api";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -33,27 +34,6 @@ type Submission = {
   submission_file_name: string | null;
   submission_file_path: string | null;
   created_at: string;
-};
-
-const isMissingColumnError = (err: any) => {
-  const msg = String(err?.message || "");
-  return (
-    (msg.includes("Could not find") && msg.includes("column") && msg.includes("schema cache")) ||
-    (msg.includes("column") && msg.includes("does not exist"))
-  );
-};
-
-const getMissingColumnName = (err: any) => {
-  const msg = String(err?.message || "");
-  const schemaCacheMatch = msg.match(/'([^']+)' column/);
-  if (schemaCacheMatch?.[1]) return schemaCacheMatch[1];
-
-  const pgMatch = msg.match(/column\s+([a-zA-Z0-9_."]+)\s+does not exist/i);
-  if (!pgMatch?.[1]) return null;
-
-  const raw = pgMatch[1].replace(/"/g, "");
-  const parts = raw.split(".");
-  return parts[parts.length - 1] || null;
 };
 
 const statusLabel = (status: string, reviewReadyAt?: string | null) => {
@@ -106,41 +86,11 @@ export default function ExpertMarketplace() {
       return;
     }
 
-    const { data, error } = await supabase
-      .from("marketplace_templates")
-      .select("id,title,sector,document_type,review_status,review_ready_at,reviewed_at,review_note,submission_file_name,submission_file_path,created_at")
-      .eq("submitted_by_user_id", userId)
-      .order("created_at", { ascending: false });
-
-    if (error) {
-      if (isMissingColumnError(error)) {
-        const fallback = await supabase
-          .from("marketplace_templates")
-          .select("id,title,sector,document_type,created_at")
-          .eq("submitted_by_user_id", userId)
-          .order("created_at", { ascending: false });
-
-        if (fallback.error) {
-          toast.error(fallback.error.message);
-          setRows([]);
-        } else {
-          const mapped = (fallback.data || []).map((row: any) => ({
-            ...row,
-            review_status: "pending_admin",
-            review_ready_at: null,
-            reviewed_at: null,
-            review_note: null,
-            submission_file_name: null,
-            submission_file_path: null,
-          }));
-          setRows(mapped as Submission[]);
-        }
-      } else {
-        toast.error(error.message);
-        setRows([]);
-      }
-    } else {
-      setRows((data || []) as Submission[]);
+    try {
+      setRows(await appDataApi.marketplace.mySubmissions() as Submission[]);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not load submissions");
+      setRows([]);
     }
     setLoading(false);
   };
@@ -173,7 +123,8 @@ export default function ExpertMarketplace() {
 
     setSubmitting(true);
     try {
-      const { data: userData } = await supabase.auth.getUser();
+      const { data: userData, error: userError } = await supabase.auth.getUser();
+      if (userError) throw userError;
       const user = userData.user;
       if (!user) throw new Error("Please sign in again.");
 
@@ -205,69 +156,20 @@ export default function ExpertMarketplace() {
         uploadedFileName = file.name;
       }
 
-      const readyAt = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
-      const ownerName =
-        (user.user_metadata?.display_name as string | undefined) || user.email?.split("@")[0] || "Expert";
-
-      const payload: Record<string, any> = {
+      const payload = {
         title: form.title,
         description: form.description,
         sector: form.sector,
         category: form.category,
         document_type: form.documentType,
         summary: form.summary || null,
-        owner_name: ownerName,
-        owner_type: "expert",
-        is_premium: Number(form.priceEtb || "0") > 0,
         price_cents: Math.round(Number(form.priceEtb || "0") * 100),
-        contents: {},
-        custom_titles: {},
-        submitted_by_user_id: user.id,
         submission_file_name: uploadedFileName,
         submission_file_path: uploadedFilePath,
-        review_status: "under_review",
-        review_ready_at: readyAt,
-        is_verified: false,
       };
 
-      let insertError: any = null;
-      for (let i = 0; i < Object.keys(payload).length + 2; i++) {
-        const { error } = await supabase.from("marketplace_templates").insert(payload as any);
-        if (!error) {
-          insertError = null;
-          break;
-        }
-        if (!isMissingColumnError(error)) {
-          insertError = error;
-          break;
-        }
-        const missing = getMissingColumnName(error);
-        if (!missing || !(missing in payload)) {
-          insertError = error;
-          break;
-        }
-        delete payload[missing];
-        insertError = error;
-      }
-
-      if (insertError) throw insertError;
-
-      setRows((prev) => [
-        {
-          id: crypto.randomUUID(),
-          title: form.title,
-          sector: form.sector,
-          document_type: form.documentType,
-          review_status: (payload.review_status as string | undefined) || "pending_admin",
-          review_ready_at: (payload.review_ready_at as string | undefined) || null,
-          reviewed_at: null,
-          review_note: null,
-          submission_file_name: uploadedFileName,
-          submission_file_path: uploadedFilePath,
-          created_at: new Date().toISOString(),
-        },
-        ...prev,
-      ]);
+      const submission = await appDataApi.marketplace.submit(payload) as Submission;
+      setRows((prev) => [submission, ...prev]);
 
       toast.success(
         uploadedFilePath

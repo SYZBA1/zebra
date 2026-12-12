@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { appDataApi } from "@/lib/app-data-api";
 import { Card, CardContent } from "@/components/ui/card";
 import { CalendarCheck, Clock, CheckCircle2, Wallet } from "lucide-react";
 
@@ -8,19 +8,17 @@ export default function ExpertDashboard() {
 
   useEffect(() => {
     (async () => {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) return;
-      const { data } = await supabase
-        .from("expert_bookings")
-        .select("status, amount_etb")
-        .eq("expert_user_id", session.user.id);
-      const rows = data || [];
+      try {
+      const rows = await appDataApi.expertBookings.assigned();
       setStats({
         pending: rows.filter(r => r.status === "pending" || r.status === "pending_approval").length,
         confirmed: rows.filter(r => r.status === "confirmed").length,
         completed: rows.filter(r => r.status === "completed").length,
         revenue: rows.filter(r => r.status === "confirmed" || r.status === "completed").reduce((s, r) => s + Number(r.amount_etb || 0), 0),
       });
+      } catch (error) {
+      console.error("Failed to load expert booking stats:", error);
+      }
     })();
   }, []);
 

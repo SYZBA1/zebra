@@ -5,9 +5,10 @@ export async function searchKnowledge(
   limit: number,
   language?: string,
   sector?: string
-): Promise<Array<{ content: string }>> {
-  const { rows } = await pool.query<{ content: string }>(
-    `SELECT kc.content
+): Promise<Array<{ content: string; document_title: string; similarity: number }>> {
+  const { rows } = await pool.query<{ content: string; document_title: string; similarity: number }>(
+    `SELECT kc.content, kd.title AS document_title,
+            ts_rank(to_tsvector('simple', kc.content), plainto_tsquery('simple', $1)) AS similarity
      FROM public.knowledge_chunks kc
      JOIN public.knowledge_documents kd ON kd.id = kc.document_id
      WHERE ($2::text IS NULL OR kd.language = $2)

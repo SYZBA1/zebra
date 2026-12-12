@@ -12,6 +12,11 @@ import healthRouter   from "./routes/health";
 import feedbackRouter from "./routes/feedback";
 import knowledgeRouter from "./routes/knowledge";
 import projectsRouter from "./routes/projects";
+import accountRouter from "./routes/account";
+import expertsRouter from "./routes/experts";
+import appointmentsRouter from "./routes/appointments";
+import marketplaceRouter from "./routes/marketplace";
+import adminDataRouter from "./routes/admin-data";
 
 const app = express();
 const PORT = process.env.PORT ?? 3001;
@@ -53,6 +58,11 @@ app.use("/api", healthRouter);
 app.use("/api", feedbackRouter);
 app.use("/api", knowledgeRouter);
 app.use("/api", projectsRouter);
+app.use("/api", accountRouter);
+app.use("/api", expertsRouter);
+app.use("/api", appointmentsRouter);
+app.use("/api", marketplaceRouter);
+app.use("/api", adminDataRouter);
 
 // ── 404 handler ───────────────────────────────────────────────────────────────
 app.use((_req, res) => {

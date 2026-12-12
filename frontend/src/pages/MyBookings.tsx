@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import { appDataApi } from "@/lib/app-data-api";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { Card, CardContent } from "@/components/ui/card";
@@ -37,22 +38,24 @@ export default function MyBookings() {
     setLoading(true);
     const { data: { session } } = await supabase.auth.getSession();
     if (!session) { navigate("/auth"); return; }
-    const { data, error } = await supabase
-      .from("expert_bookings")
-      .select("*, experts(name, title, industry)")
-      .eq("user_id", session.user.id)
-      .order("created_at", { ascending: false });
-    if (error) toast.error(error.message);
-    setRows((data as any) || []);
-    setLoading(false);
+    try {
+      setRows(await appDataApi.expertBookings.mine() as Booking[]);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not load bookings");
+    } finally {
+      setLoading(false);
+    }
   };
   useEffect(() => { load(); }, []);
 
   const cancel = async (id: string) => {
-    const { error } = await supabase.from("expert_bookings").update({ status: "cancelled" }).eq("id", id);
-    if (error) return toast.error(error.message);
-    toast.success("Booking cancelled");
-    load();
+    try {
+      await appDataApi.expertBookings.update(id, "cancelled");
+      toast.success("Booking cancelled");
+      load();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not cancel booking");
+    }
   };
 
   const filtered = rows.filter(r => {

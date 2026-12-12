@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Menu, X, Sun, Moon, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
+import { appDataApi } from "@/lib/app-data-api";
 import { getStoredTheme, setStoredTheme } from "@/lib/theme";
 import ProfileSidebar from "@/components/ProfileSidebar";
 import zebraLogoLight from "@/assets/zebra-logo-light.png";
@@ -24,8 +25,13 @@ const Navbar = () => {
   useEffect(() => {
     const checkAdmin = async (uid?: string) => {
       if (!uid) { setIsAdmin(false); return; }
-      const { data } = await supabase.from("user_roles").select("role").eq("user_id", uid).eq("role", "admin").maybeSingle();
-      setIsAdmin(!!data);
+      try {
+        const roles = await appDataApi.roles.mine();
+        setIsAdmin(roles.includes("admin"));
+      } catch (error) {
+        console.error("Could not verify admin role:", error);
+        setIsAdmin(false);
+      }
     };
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, s) => { setSession(s); checkAdmin(s?.user?.id); });
     supabase.auth.getSession().then(({ data: { session } }) => { setSession(session); checkAdmin(session?.user?.id); });

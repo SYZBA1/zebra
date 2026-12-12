@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { appDataApi } from "@/lib/app-data-api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -66,25 +66,9 @@ export default function SectorManagement({ sectors, onRefresh }: Props) {
 
     setLoading(true);
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) throw new Error("Not authenticated");
-
-      const url = editing
-        ? `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/manage-knowledge-sectors/sectors/${editing.id}`
-        : `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/manage-knowledge-sectors/sectors`;
-
-      const method = editing ? "PUT" : "POST";
-
-      const response = await fetch(url, {
-        method,
-        headers: {
-          Authorization: `Bearer ${session.access_token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ name, description, color }),
-      });
-
-      if (!response.ok) throw new Error("Failed to save sector");
+      const values = { name, description, color };
+      if (editing) await appDataApi.knowledge.updateSector(editing.id, values);
+      else await appDataApi.knowledge.createSector(values);
 
       toast.success(editing ? "Sector updated!" : "Sector created!");
       setOpen(false);
@@ -101,26 +85,13 @@ export default function SectorManagement({ sectors, onRefresh }: Props) {
     if (!confirm("Are you sure? This will not delete documents in this sector.")) return;
 
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) throw new Error("Not authenticated");
-
-      const response = await fetch(
-        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/manage-knowledge-sectors/sectors/${id}`,
-        {
-          method: "DELETE",
-          headers: {
-            Authorization: `Bearer ${session.access_token}`,
-          },
-        }
-      );
-
-      if (!response.ok) throw new Error("Failed to delete sector");
+      await appDataApi.knowledge.deleteSector(id);
 
       toast.success("Sector deleted!");
       onRefresh();
     } catch (error) {
       console.error("Error:", error);
-      toast.error("Failed to delete sector");
+      toast.error(error instanceof Error ? error.message : "Failed to delete sector");
     }
   };
 

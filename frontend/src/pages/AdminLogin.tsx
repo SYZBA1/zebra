@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import { appDataApi } from "@/lib/app-data-api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -17,15 +18,10 @@ const AdminLogin = () => {
   useEffect(() => {
     supabase.auth.getSession().then(async ({ data: { session } }) => {
       if (session?.user) {
-        const { data } = await supabase
-          .from("user_roles")
-          .select("role")
-          .eq("user_id", session.user.id)
-          .eq("role", "admin")
-          .maybeSingle();
-        if (data) navigate("/admin", { replace: true });
+        const roles = await appDataApi.roles.mine();
+        if (roles.includes("admin")) navigate("/admin", { replace: true });
       }
-    });
+    }).catch((error: unknown) => console.error("Could not verify admin role:", error));
   }, [navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -36,14 +32,8 @@ const AdminLogin = () => {
       if (error) throw error;
       if (!data.user) throw new Error("Login failed");
 
-      const { data: roleData } = await supabase
-        .from("user_roles")
-        .select("role")
-        .eq("user_id", data.user.id)
-        .eq("role", "admin")
-        .maybeSingle();
-
-      if (!roleData) {
+      const roles = await appDataApi.roles.mine();
+      if (!roles.includes("admin")) {
         await supabase.auth.signOut();
         toast.error("This account is not an admin. Redirecting to user sign-in.");
         navigate("/auth", { replace: true });

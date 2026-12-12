@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { appDataApi } from "@/lib/app-data-api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
@@ -47,13 +47,7 @@ export default function KnowledgeBasePage() {
 
   const loadSectors = async () => {
     try {
-      const { data, error } = await supabase
-        .from("knowledge_sectors")
-        .select("id, name, description, color")
-        .order("name");
-
-      if (error) throw error;
-      setSectors(data || []);
+      setSectors(await appDataApi.knowledge.sectors() as KnowledgeSector[]);
       setSectorLoadFailed(false);
     } catch (error) {
       console.error("Error loading sectors:", error);
@@ -71,14 +65,7 @@ export default function KnowledgeBasePage() {
 
   const loadDocuments = async () => {
     try {
-      const { data, error } = await supabase
-        .from("knowledge_documents")
-        .select("*")
-        .order("created_at", { ascending: false });
-
-      if (error) throw error;
-
-      const docs = data || [];
+      const docs = await appDataApi.admin.knowledgeDocuments();
       setDocuments(docs);
 
       // Calculate stats
@@ -99,13 +86,8 @@ export default function KnowledgeBasePage() {
   const syncProjectSectors = async (silent = false) => {
     setSyncingSectors(true);
     try {
-      const { data: existingRows, error: existingError } = await supabase
-        .from("knowledge_sectors")
-        .select("name");
-
-      if (existingError) throw existingError;
-
-      const existing = new Set((existingRows || []).map((s: any) => s.name.trim().toLowerCase()));
+      const existingRows = await appDataApi.knowledge.sectors();
+      const existing = new Set(existingRows.map((s) => String(s.name).trim().toLowerCase()));
       const missing = PROJECT_SECTORS.filter((sector) => !existing.has(sector.name.trim().toLowerCase()));
 
       if (!missing.length) {
@@ -113,11 +95,7 @@ export default function KnowledgeBasePage() {
         return;
       }
 
-      const { error: insertError } = await supabase
-        .from("knowledge_sectors")
-        .insert(missing);
-
-      if (insertError) throw insertError;
+      await appDataApi.knowledge.importSectors(missing);
 
       if (!silent) toast.success(`Imported ${missing.length} project sectors`);
       await loadSectors();

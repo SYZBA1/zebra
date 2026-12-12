@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { appDataApi } from "@/lib/app-data-api";
 import { Card, CardContent } from "@/components/ui/card";
 import { Loader2, Star } from "lucide-react";
 
@@ -8,10 +8,10 @@ export default function AdminFeedback() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    supabase.from("visitor_feedback").select("*").order("created_at", { ascending: false }).then(({ data }) => {
-      setRows(data || []);
-      setLoading(false);
-    });
+    appDataApi.admin.feedback()
+      .then(setRows)
+      .catch((error: unknown) => console.error("Failed to load feedback:", error))
+      .finally(() => setLoading(false));
   }, []);
 
   const avg = rows.length ? (rows.reduce((s, r) => s + r.rating, 0) / rows.length).toFixed(1) : "—";

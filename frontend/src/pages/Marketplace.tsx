@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
+import { appDataApi } from "@/lib/app-data-api";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import TemplatePreviewDialog, { type MarketTemplate } from "@/components/marketplace/TemplatePreviewDialog";
@@ -41,14 +42,8 @@ const Marketplace = () => {
       setLoading(true);
       setLoadError(false);
       try {
-        const { data, error } = await supabase
-          .from("marketplace_templates")
-          .select("id,title,description,sector,category,document_type,is_premium,price_cents,owner_name,owner_type,is_verified,rating,rating_count,summary,full_document,cover_image_url,created_at,review_status")
-          .order("is_verified", { ascending: false })
-          .order("rating", { ascending: false });
-        if (error) throw error;
-
-        const visible: MarketTemplate[] = (data || [])
+        const data = await appDataApi.marketplace.templates();
+        const visible: MarketTemplate[] = data
           .filter((row) => isPublicMarketplaceTemplate(row))
           .map((row) => ({
             ...row,

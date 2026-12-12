@@ -4,12 +4,22 @@ Zebra helps Ethiopian entrepreneurs create business plans, feasibility studies, 
 
 ## Database setup
 
-The app currently uses **both a standalone PostgreSQL database and Supabase**:
+Application tables are stored in the local PostgreSQL database and accessed through the authenticated Node API. Supabase remains the identity provider for login/JWT verification and file storage; the frontend no longer queries Supabase tables directly.
 
-- The standalone PostgreSQL database stores project records through the Node API.
-- Supabase is still used for sign-in and other existing features, including chat, knowledge, and feedback data.
+Apply the SQL migrations to local PostgreSQL in order: `backend/migrations/001_projects.sql`, then `backend/migrations/002_plain_postgres_schema.sql`. The latter creates the app tables and does not create Supabase Auth/Storage tables, policies, or seed data. Migrations in `supabase/migrations/` are the source history for the Supabase project and should not be run directly against local PostgreSQL.
 
-The migrations in `supabase/migrations/` belong to the Supabase database. They are not a replacement for the standalone PostgreSQL schema and should not be run against your local `zebra_bp` database. The standalone PostgreSQL schema is `backend/migrations/001_projects.sql`.
+### Copy existing Supabase app data
+
+The schema migration creates tables but does not copy existing records. To import the 21 app tables (including profiles, notifications, and roles), configure `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `DATABASE_URL` in the ignored `backend/.env` file. The service-role key is only used by this one-time script and must never be committed or shared.
+
+From `backend`, run a read-only count first, then apply the import:
+
+```bash
+npm run migrate:supabase-data
+npm run migrate:supabase-data -- --apply
+```
+
+The import is ordered for foreign keys, paginated, and non-destructive: it inserts rows that do not already exist and does not delete or update source records. It can be rerun after an interruption.
 
 ### Local PostgreSQL in Ubuntu / WSL
 

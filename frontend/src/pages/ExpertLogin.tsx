@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import { appDataApi } from "@/lib/app-data-api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -18,9 +19,9 @@ export default function ExpertLogin() {
 
   useEffect(() => { document.title = "Expert Portal | ZEBRA"; }, []);
 
-  const goExpertHome = async (uid: string) => {
-    const { data } = await supabase.from("user_roles").select("role").eq("user_id", uid).eq("role", "expert").maybeSingle();
-    if (data) {
+  const goExpertHome = async () => {
+    const roles = await appDataApi.roles.mine();
+    if (roles.includes("expert")) {
       navigate("/expert");
     } else {
       // Rule 1: not approved as expert → sign out and send to user auth
@@ -50,7 +51,7 @@ export default function ExpertLogin() {
       if (isLogin) {
         const { data, error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
-        if (data.user) await goExpertHome(data.user.id);
+        if (data.user) await goExpertHome();
       } else {
         const { data, error } = await supabase.auth.signUp({
           email, password,
@@ -61,13 +62,7 @@ export default function ExpertLogin() {
         });
         if (error) throw error;
         if (data.user) {
-          await supabase.from("experts").insert({
-            user_id: data.user.id, name: name || email,
-            title: "New Consultant", industry: industry || "General",
-            bio: "Pending profile completion.",
-            verified: false, online: false,
-            initials: (name || email).slice(0, 2).toUpperCase(),
-          } as any);
+          await appDataApi.experts.apply({ name: name || email, industry: industry || "General" });
         }
         toast.success("Application received. An admin will verify your account shortly.");
         setIsLogin(true);

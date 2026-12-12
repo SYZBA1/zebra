@@ -1,32 +1,30 @@
 import { useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import { appDataApi } from "@/lib/app-data-api";
 
 const AdminRoute = ({ children }: { children: React.ReactNode }) => {
   const [state, setState] = useState<"loading" | "ok" | "deny" | "unauthenticated">("loading");
 
   useEffect(() => {
-    const check = async (token?: string) => {
-      const { data: { session } } = token
-        ? { data: { session: null } }  // placeholder, real check below
-        : await supabase.auth.getSession();
-
-      const activeSession = session ?? (await supabase.auth.getSession()).data.session;
-
-      if (!activeSession?.user) {
+    const check = async (activeSession?: Awaited<ReturnType<typeof supabase.auth.getSession>>["data"]["session"]) => {
+      const session = activeSession === undefined
+        ? (await supabase.auth.getSession()).data.session
+        : activeSession;
+      if (!session?.user) {
         setState("unauthenticated");
         return;
       }
-      const { data } = await supabase
-        .from("user_roles")
-        .select("role")
-        .eq("user_id", activeSession.user.id)
-        .eq("role", "admin")
-        .maybeSingle();
-      setState(data ? "ok" : "deny");
+      try {
+        const roles = await appDataApi.roles.mine();
+        setState(roles.includes("admin") ? "ok" : "deny");
+      } catch (error) {
+        console.error("Could not verify admin access:", error);
+        setState("deny");
+      }
     };
 
-    check();
+    check(session);
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!session) {

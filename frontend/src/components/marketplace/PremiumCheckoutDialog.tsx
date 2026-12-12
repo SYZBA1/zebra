@@ -7,9 +7,10 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Smartphone, Building2, CreditCard, Copy, Loader2, CheckCircle2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { appDataApi } from "@/lib/app-data-api";
 import { createProject } from "@/lib/projects-api";
 import { toast } from "sonner";
-import { getPurchaseStatus, isValidTransactionRef, normalizeTransactionRef } from "@/lib/premium-checkout";
+import { isValidTransactionRef, normalizeTransactionRef } from "@/lib/premium-checkout";
 import { toStudioDocumentType } from "@/lib/template-document-type";
 import type { MarketTemplate } from "./TemplatePreviewDialog";
 
@@ -59,38 +60,31 @@ export default function PremiumCheckoutDialog({ template, open, onOpenChange, on
 
     setSubmitting(true);
 
-    const looksValid = isValidTransactionRef(normalizedRef);
-    const status = getPurchaseStatus(normalizedRef);
-
-    const { error } = await supabase.from("template_purchases").insert({
-      user_id: session.user.id,
-      template_id: template.id,
-      amount_etb: Number(amount),
-      payment_method: method!,
-      transaction_ref: normalizedRef,
-      status,
-      delivered_at: looksValid ? new Date().toISOString() : null,
-    });
-
-    setSubmitting(false);
-
-    if (error) { toast.error(error.message); return; }
-
-    if (looksValid) {
-      // Notify user via in-app notification (best-effort)
-      // Email delivery handled via admin or future edge function.
+    try {
+      await appDataApi.marketplace.purchase({
+        template_id: template.id,
+        payment_method: method!,
+        transaction_ref: normalizedRef,
+      });
       setStep("success");
       toast.success("Payment confirmed!");
-    } else {
-      setStep("success");
-      toast.info("Payment submitted. Awaiting admin validation — you'll be emailed once approved.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not record purchase");
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const finalize = async () => {
     const { parseTemplateDocument, buildContentsFromTemplate } = await import("@/lib/parse-template");
-    const { data: fullDoc } = await (supabase.rpc as any)("get_template_full_document", { _template_id: template.id });
-    const parsed = parseTemplateDocument((typeof fullDoc === "string" ? fullDoc : "") || "");
+    let fullDoc: string;
+    try {
+      ({ full_document: fullDoc } = await appDataApi.marketplace.document(template.id));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not load purchased template");
+      return;
+    }
+    const parsed = parseTemplateDocument(fullDoc);
 
     if (delivery === "download") {
       const { exportPDF } = await import("@/lib/export-document");

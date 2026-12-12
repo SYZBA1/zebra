@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { appDataApi } from "@/lib/app-data-api";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,9 +21,13 @@ export default function AdminDocuments() {
 
   const load = async () => {
     setLoading(true);
-    const { data } = await supabase.from("knowledge_documents").select("*").order("created_at", { ascending: false });
-    setRows(data || []);
-    setLoading(false);
+    try {
+      setRows(await appDataApi.admin.knowledgeDocuments());
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not load documents");
+    } finally {
+      setLoading(false);
+    }
   };
   useEffect(() => { load(); }, []);
 
@@ -55,27 +60,20 @@ export default function AdminDocuments() {
       setOpen(false);
       setForm({ title: "", description: "", sector: "", language: "en", source: "", content: "" });
       load();
-    } catch (e: any) {
-      // Fallback: insert raw doc without embeddings
-      const { error: insErr } = await supabase.from("knowledge_documents").insert({
-        title: form.title,
-        description: form.description,
-        sector: form.sector,
-        language: form.language,
-        source: form.source,
-      });
-      if (insErr) toast.error(e.message || insErr.message);
-      else { toast.success("Document saved (without embeddings)"); setOpen(false); load(); }
+    } catch (e: unknown) {
+      toast.error(e instanceof Error ? e.message : "Could not ingest document");
     } finally { setSubmitting(false); }
   };
 
   const remove = async (id: string) => {
     if (!confirm("Delete this document and all its chunks?")) return;
-    await supabase.from("knowledge_chunks").delete().eq("document_id", id);
-    const { error } = await supabase.from("knowledge_documents").delete().eq("id", id);
-    if (error) { toast.error(error.message); return; }
-    toast.success("Deleted");
-    load();
+    try {
+      await appDataApi.admin.deleteKnowledgeDocument(id);
+      toast.success("Deleted");
+      load();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not delete document");
+    }
   };
 
   return (

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import { appDataApi } from "@/lib/app-data-api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -60,10 +61,8 @@ export default function AdminAppointments() {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) { setAuthed(false); setLoading(false); return; }
       setAuthed(true);
-      const { data: roleData } = await supabase
-        .from("user_roles" as any).select("role")
-        .eq("user_id", session.user.id).eq("role", "admin").maybeSingle();
-      const admin = !!roleData;
+      const roles = await appDataApi.roles.mine();
+      const admin = roles.includes("admin");
       setIsAdmin(admin);
       if (admin) await load();
       setLoading(false);
@@ -72,37 +71,21 @@ export default function AdminAppointments() {
   }, []);
 
   const load = async () => {
-    const { data, error } = await supabase
-      .from("consultant_appointments").select("*")
-      .order("created_at", { ascending: false });
-    if (error) {
-      toast({ title: "Error loading appointments", description: error.message, variant: "destructive" });
-      return;
+    try {
+      setItems(await appDataApi.appointments.listAdmin() as Appointment[]);
+    } catch (error) {
+      toast({ title: "Error loading appointments", description: error instanceof Error ? error.message : "Request failed", variant: "destructive" });
     }
-    setItems((data || []) as Appointment[]);
   };
 
   const loadAudit = async (appointmentId: string) => {
     setAuditLoading(true);
-    const { data, error } = await supabase
-      .from("appointment_audit_log" as any)
-      .select("id, changed_by, old_status, new_status, created_at")
-      .eq("appointment_id", appointmentId)
-      .order("created_at", { ascending: false });
-    if (error) {
-      toast({ title: "Error loading audit log", description: error.message, variant: "destructive" });
-      setAudit([]);
-    } else {
-      const entries = ((data || []) as unknown) as AuditEntry[];
-      const changerIds = Array.from(new Set(entries.map(e => e.changed_by).filter(Boolean))) as string[];
-      if (changerIds.length) {
-        const { data: profs } = await supabase
-          .from("profiles").select("user_id, display_name")
-          .in("user_id", changerIds);
-        const nameMap = new Map((profs || []).map((p: any) => [p.user_id, p.display_name]));
-        entries.forEach(e => { if (e.changed_by) e.changer_name = nameMap.get(e.changed_by) || null; });
-      }
+    try {
+      const entries = await appDataApi.appointments.audit(appointmentId) as AuditEntry[];
       setAudit(entries);
+    } catch (error) {
+      toast({ title: "Error loading audit log", description: error instanceof Error ? error.message : "Request failed", variant: "destructive" });
+      setAudit([]);
     }
     setAuditLoading(false);
   };
@@ -114,10 +97,10 @@ export default function AdminAppointments() {
   };
 
   const updateStatus = async (id: string, status: string) => {
-    const { error } = await supabase
-      .from("consultant_appointments").update({ status }).eq("id", id);
-    if (error) {
-      toast({ title: "Update failed", description: error.message, variant: "destructive" });
+    try {
+      await appDataApi.appointments.updateAdmin(id, status);
+    } catch (error) {
+      toast({ title: "Update failed", description: error instanceof Error ? error.message : "Request failed", variant: "destructive" });
       return;
     }
     setItems(prev => prev.map(i => i.id === id ? { ...i, status } : i));

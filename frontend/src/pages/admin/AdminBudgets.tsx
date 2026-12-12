@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { appDataApi } from "@/lib/app-data-api";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,29 +18,38 @@ export default function AdminBudgets() {
 
   const load = async () => {
     setLoading(true);
-    const { data } = await supabase.from("budgets" as any).select("*").order("created_at", { ascending: false });
-    setRows(data || []);
-    setLoading(false);
+    try {
+      setRows(await appDataApi.admin.budgets());
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not load budgets");
+    } finally {
+      setLoading(false);
+    }
   };
   useEffect(() => { load(); }, []);
 
   const create = async () => {
     if (!form.name) { toast.error("Name required"); return; }
-    const { data: { user } } = await supabase.auth.getUser();
-    const { error } = await supabase.from("budgets" as any).insert({ ...form, created_by: user?.id });
-    if (error) { toast.error(error.message); return; }
-    toast.success("Budget created");
-    setOpen(false);
-    setForm({ name: "", sector: "", currency: "ETB", total_amount: 0, notes: "" });
-    load();
+    try {
+      await appDataApi.admin.createBudget(form);
+      toast.success("Budget created");
+      setOpen(false);
+      setForm({ name: "", sector: "", currency: "ETB", total_amount: 0, notes: "" });
+      load();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not create budget");
+    }
   };
 
   const remove = async (id: string) => {
     if (!confirm("Delete this budget?")) return;
-    const { error } = await supabase.from("budgets" as any).delete().eq("id", id);
-    if (error) { toast.error(error.message); return; }
-    toast.success("Deleted");
-    load();
+    try {
+      await appDataApi.admin.deleteBudget(id);
+      toast.success("Deleted");
+      load();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not delete budget");
+    }
   };
 
   return (

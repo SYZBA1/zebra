@@ -1,4 +1,4 @@
-import { supabase } from "@/integrations/supabase/client";
+import { appDataApi } from "@/lib/app-data-api";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -98,26 +98,13 @@ export default function DocumentList({
     if (!confirm("Are you sure you want to delete this document?")) return;
 
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) throw new Error("Not authenticated");
-
-      const response = await fetch(
-        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/upload-knowledge-document/documents/${id}`,
-        {
-          method: "DELETE",
-          headers: {
-            Authorization: `Bearer ${session.access_token}`,
-          },
-        }
-      );
-
-      if (!response.ok) throw new Error("Failed to delete document");
+      await appDataApi.admin.deleteKnowledgeDocument(id);
 
       toast.success("Document deleted!");
       onRefresh();
     } catch (error) {
       console.error("Error:", error);
-      toast.error("Failed to delete document");
+      toast.error(error instanceof Error ? error.message : "Failed to delete document");
     }
   };
 

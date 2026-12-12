@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { appDataApi } from "@/lib/app-data-api";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
@@ -13,16 +13,17 @@ export default function AdminUsers() {
 
   useEffect(() => {
     (async () => {
-      const { data: profs } = await supabase.from("profiles").select("*").order("created_at", { ascending: false });
-      const { data: roles } = await supabase.from("user_roles").select("user_id, role");
-      const roleMap = new Map<string, string[]>();
-      (roles || []).forEach((r: any) => {
-        const arr = roleMap.get(r.user_id) || [];
-        arr.push(r.role);
-        roleMap.set(r.user_id, arr);
-      });
-      setRows((profs || []).map((p: any) => ({ ...p, roles: roleMap.get(p.user_id) || ["user"] })));
-      setLoading(false);
+      try {
+        const users = await appDataApi.admin.users();
+        setRows(users.map((user) => ({
+          ...user,
+          roles: Array.isArray(user.roles) && user.roles.length ? user.roles : ["user"],
+        })));
+      } catch (error) {
+        console.error("Failed to load users:", error);
+      } finally {
+        setLoading(false);
+      }
     })();
   }, []);
 

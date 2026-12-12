@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import { appDataApi } from "@/lib/app-data-api";
 
 const ExpertRoute = ({ children }: { children: React.ReactNode }) => {
   const [state, setState] = useState<"loading" | "ok" | "deny" | "unauthenticated">("loading");
@@ -12,13 +13,13 @@ const ExpertRoute = ({ children }: { children: React.ReactNode }) => {
         setState("unauthenticated");
         return;
       }
-      const { data } = await supabase
-        .from("user_roles")
-        .select("role")
-        .eq("user_id", session.user.id)
-        .eq("role", "expert")
-        .maybeSingle();
-      setState(data ? "ok" : "deny");
+      try {
+        const roles = await appDataApi.roles.mine();
+        setState(roles.includes("expert") ? "ok" : "deny");
+      } catch (error) {
+        console.error("Could not verify expert access:", error);
+        setState("deny");
+      }
     };
 
     check();

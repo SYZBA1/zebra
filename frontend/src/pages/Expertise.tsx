@@ -6,6 +6,7 @@ import Footer from "@/components/Footer";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
+import { appDataApi } from "@/lib/app-data-api";
 import ExpertCard from "@/components/expertise/ExpertCard";
 import BookExpertDialog, { type BookingExpert } from "@/components/expertise/BookExpertDialog";
 import { experts as seedExperts, type Expert } from "@/lib/experts-data";
@@ -53,8 +54,11 @@ const Expertise = () => {
   useEffect(() => {
     document.title = "Expertise · Verified Industry Experts | ZEBRA";
     (async () => {
-      const { data } = await supabase.from("experts").select("*").order("rating", { ascending: false });
-      setRows((data as any) || []);
+      try {
+        setRows(await appDataApi.experts.listPublic() as DBExpert[]);
+      } catch (error) {
+        console.error("Failed to load experts:", error);
+      }
     })();
   }, []);
 

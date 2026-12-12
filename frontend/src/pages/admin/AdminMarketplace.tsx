@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { appDataApi } from "@/lib/app-data-api";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,10 +10,6 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Plus, Trash2, Loader2, Check, X, Download, RefreshCcw } from "lucide-react";
 import { toast } from "sonner";
-import type { Database } from "@/integrations/supabase/types";
-
-type MarketplaceTemplateUpdate = Database["public"]["Tables"]["marketplace_templates"]["Update"];
-
 type Row = {
   id: string;
   title: string;
@@ -31,27 +28,6 @@ type Row = {
   owner_name: string;
 };
 
-const isMissingColumnError = (err: any) => {
-  const msg = String(err?.message || "");
-  return (
-    (msg.includes("Could not find") && msg.includes("column") && msg.includes("schema cache")) ||
-    (msg.includes("column") && msg.includes("does not exist"))
-  );
-};
-
-const getMissingColumnName = (err: any) => {
-  const msg = String(err?.message || "");
-  const schemaCacheMatch = msg.match(/'([^']+)' column/);
-  if (schemaCacheMatch?.[1]) return schemaCacheMatch[1];
-
-  const pgMatch = msg.match(/column\s+([a-zA-Z0-9_."]+)\s+does not exist/i);
-  if (!pgMatch?.[1]) return null;
-
-  const raw = pgMatch[1].replace(/"/g, "");
-  const parts = raw.split(".");
-  return parts[parts.length - 1] || null;
-};
-
 export default function AdminMarketplace() {
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
@@ -61,15 +37,7 @@ export default function AdminMarketplace() {
   const [form, setForm] = useState({ title: "", description: "", sector: "", category: "Service", price_cents: 0, is_premium: false });
 
   const promoteReadyForAdmin = async () => {
-    const nowIso = new Date().toISOString();
-    const { error } = await supabase
-      .from("marketplace_templates")
-      .update({ review_status: "pending_admin" })
-      .eq("review_status", "under_review")
-      .lte("review_ready_at", nowIso);
-    if (error && !isMissingColumnError(error)) {
-      throw error;
-    }
+    await appDataApi.marketplace.promoteReady();
   };
 
   const load = async () => {
@@ -80,77 +48,11 @@ export default function AdminMarketplace() {
       toast.error(err.message || "Could not update review queue.");
     }
 
-    const { data, error } = await supabase
-      .from("marketplace_templates")
-      .select("id,title,description,sector,category,price_cents,is_premium,created_at,review_status,review_ready_at,reviewed_at,review_note,submission_file_name,submission_file_path,owner_name")
-      .order("created_at", { ascending: false });
-
-    if (error && isMissingColumnError(error)) {
-      const cols = [
-        "id",
-        "title",
-        "description",
-        "sector",
-        "category",
-        "price_cents",
-        "is_premium",
-        "is_verified",
-        "owner_type",
-        "created_at",
-        "owner_name",
-      ];
-
-      let fallbackData: any[] | null = null;
-      let fallbackError: any = null;
-
-      for (let i = 0; i < cols.length + 2; i++) {
-        const { data: d, error: e } = await supabase
-          .from("marketplace_templates")
-          .select(cols.join(","))
-          .order("created_at", { ascending: false });
-
-        if (!e) {
-          fallbackData = d || [];
-          fallbackError = null;
-          break;
-        }
-
-        if (!isMissingColumnError(e)) {
-          fallbackError = e;
-          break;
-        }
-
-        const missing = getMissingColumnName(e);
-        if (!missing || !cols.includes(missing)) {
-          fallbackError = e;
-          break;
-        }
-
-        cols.splice(cols.indexOf(missing), 1);
-        fallbackError = e;
-      }
-
-      if (fallbackError) {
-        toast.error(fallbackError.message);
-        setRows([]);
-      } else {
-        const mapped = (fallbackData || []).map((row: any) => ({
-          ...row,
-          review_status: row?.is_verified ? "approved" : (row?.owner_type === "expert" ? "pending_admin" : "approved"),
-          review_ready_at: null,
-          reviewed_at: null,
-          review_note: null,
-          submission_file_name: null,
-          submission_file_path: null,
-          owner_name: row?.owner_name || "Expert",
-        }));
-        setRows(mapped as Row[]);
-      }
-    } else if (error) {
-      toast.error(error.message);
+    try {
+      setRows(await appDataApi.marketplace.adminTemplates() as Row[]);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not load marketplace templates");
       setRows([]);
-    } else {
-      setRows((data || []) as Row[]);
     }
     setLoading(false);
   };
@@ -158,59 +60,21 @@ export default function AdminMarketplace() {
 
   const create = async () => {
     if (!form.title || !form.sector) { toast.error("Title and sector required"); return; }
-    const { error } = await supabase.from("marketplace_templates").insert({
-      ...form,
-      is_premium: form.price_cents > 0,
-      contents: {},
-      custom_titles: {},
-    });
-    if (error) { toast.error(error.message); return; }
-    toast.success("Template added");
-    setOpen(false);
-    setForm({ title: "", description: "", sector: "", category: "Service", price_cents: 0, is_premium: false });
-    load();
+    try {
+      await appDataApi.marketplace.createTemplate(form);
+      toast.success("Template added");
+      setOpen(false);
+      setForm({ title: "", description: "", sector: "", category: "Service", price_cents: 0, is_premium: false });
+      load();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not add template");
+    }
   };
 
   const review = async (row: Row, status: "approved" | "rejected") => {
     setBusyId(row.id);
     try {
-      const { data: userRes } = await supabase.auth.getUser();
-      const reviewerId = userRes.user?.id || null;
-      const payload: MarketplaceTemplateUpdate = {
-        review_status: status,
-        reviewed_at: new Date().toISOString(),
-        reviewed_by_user_id: reviewerId,
-        review_note: notes[row.id] || null,
-        is_verified: status === "approved",
-      };
-      const isUpdateField = (field: string): field is keyof MarketplaceTemplateUpdate =>
-        Object.prototype.hasOwnProperty.call(payload, field);
-
-      let updateError: any = null;
-      const maxAttempts = Object.keys(payload).length + 2;
-      for (let i = 0; i < maxAttempts; i++) {
-        const { error } = await supabase
-          .from("marketplace_templates")
-          .update(payload)
-          .eq("id", row.id);
-        if (!error) {
-          updateError = null;
-          break;
-        }
-        if (!isMissingColumnError(error)) {
-          updateError = error;
-          break;
-        }
-        const missing = getMissingColumnName(error);
-        if (!missing || !isUpdateField(missing)) {
-          updateError = error;
-          break;
-        }
-        delete payload[missing];
-        updateError = error;
-      }
-
-      if (updateError) throw updateError;
+      await appDataApi.marketplace.review(row.id, status, notes[row.id] || row.review_note || null);
       toast.success(status === "approved" ? "Submission approved and now public." : "Submission rejected.");
       await load();
     } catch (err: any) {
@@ -235,10 +99,13 @@ export default function AdminMarketplace() {
 
   const remove = async (id: string) => {
     if (!confirm("Delete this template?")) return;
-    const { error } = await supabase.from("marketplace_templates").delete().eq("id", id);
-    if (error) { toast.error(error.message); return; }
-    toast.success("Deleted");
-    load();
+    try {
+      await appDataApi.marketplace.deleteTemplate(id);
+      toast.success("Deleted");
+      load();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not delete template");
+    }
   };
 
   const isActiveHold = (row: Row) => row.review_status === "under_review" && !!row.review_ready_at && new Date(row.review_ready_at).getTime() > Date.now();

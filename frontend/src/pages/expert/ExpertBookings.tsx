@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { appDataApi } from "@/lib/app-data-api";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -29,23 +29,24 @@ export default function ExpertBookings() {
 
   const load = async () => {
     setLoading(true);
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session) { setLoading(false); return; }
-    const { data } = await supabase
-      .from("expert_bookings")
-      .select("*")
-      .eq("expert_user_id", session.user.id)
-      .order("created_at", { ascending: false });
-    setRows((data as any) || []);
-    setLoading(false);
+    try {
+      setRows(await appDataApi.expertBookings.assigned() as Booking[]);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not load bookings");
+    } finally {
+      setLoading(false);
+    }
   };
   useEffect(() => { load(); }, []);
 
   const update = async (id: string, status: string) => {
-    const { error } = await supabase.from("expert_bookings").update({ status }).eq("id", id);
-    if (error) { toast.error(error.message); return; }
-    toast.success(`Marked ${status}`);
-    load();
+    try {
+      await appDataApi.expertBookings.update(id, status);
+      toast.success(`Marked ${status}`);
+      load();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not update booking");
+    }
   };
 
   const filtered = rows.filter(r => {

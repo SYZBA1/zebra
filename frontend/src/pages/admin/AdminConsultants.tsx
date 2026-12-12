@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { appDataApi } from "@/lib/app-data-api";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -34,26 +34,19 @@ export default function AdminConsultants() {
 
   const load = async () => {
     setLoading(true);
-    const { data, error } = await supabase
-      .from("experts")
-      .select("*")
-      .order("created_at", { ascending: false });
-    if (error) {
-      toast.error(error.message);
-      setLoading(false);
-      return;
-    }
-    const list = (data || []) as Expert[];
-    setExperts(list);
-    const userIds = list.map(e => e.user_id).filter(Boolean) as string[];
-    if (userIds.length) {
-      const { data: profs } = await supabase
-        .from("profiles").select("user_id, display_name").in("user_id", userIds);
+    try {
+      const list = await appDataApi.experts.listAdmin() as Expert[];
+      setExperts(list);
       const map: Record<string, string> = {};
-      (profs || []).forEach((p: any) => { map[p.user_id] = p.display_name || ""; });
+      list.forEach((expert) => {
+        if (expert.user_id) map[expert.user_id] = (expert as Expert & { account_name?: string }).account_name || "";
+      });
       setEmails(map);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not load expert applications");
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   useEffect(() => { load(); }, []);
@@ -61,44 +54,43 @@ export default function AdminConsultants() {
   const approve = async (e: Expert) => {
     if (!e.user_id) { toast.error("No linked user account."); return; }
     setBusy(e.id);
-    const { error: rErr } = await supabase
-      .from("user_roles").insert({ user_id: e.user_id, role: "expert" as any });
-    if (rErr && !rErr.message.includes("duplicate")) {
-      toast.error(rErr.message); setBusy(null); return;
+    try {
+      await appDataApi.experts.approve(e.id);
+      toast.success(`${e.name} approved — portal access granted.`);
+      load();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not approve expert");
+    } finally {
+      setBusy(null);
     }
-    const { error: uErr } = await supabase
-      .from("experts").update({ verified: true }).eq("id", e.id);
-    if (uErr) { toast.error(uErr.message); setBusy(null); return; }
-    toast.success(`${e.name} approved — portal access granted.`);
-    setBusy(null);
-    load();
   };
 
   const deny = async (e: Expert) => {
     if (!confirm(`Deny and remove ${e.name}'s application?`)) return;
     setBusy(e.id);
-    if (e.user_id) {
-      await supabase.from("user_roles").delete()
-        .eq("user_id", e.user_id).eq("role", "expert" as any);
+    try {
+      await appDataApi.experts.deny(e.id);
+      toast.success("Application denied.");
+      load();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not deny application");
+    } finally {
+      setBusy(null);
     }
-    const { error } = await supabase.from("experts").delete().eq("id", e.id);
-    if (error) { toast.error(error.message); setBusy(null); return; }
-    toast.success("Application denied.");
-    setBusy(null);
-    load();
   };
 
   const revoke = async (e: Expert) => {
     if (!confirm(`Revoke ${e.name}'s portal access? They can re-apply later.`)) return;
     setBusy(e.id);
-    if (e.user_id) {
-      await supabase.from("user_roles").delete()
-        .eq("user_id", e.user_id).eq("role", "expert" as any);
+    try {
+      await appDataApi.experts.revoke(e.id);
+      toast.success("Access revoked.");
+      load();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not revoke access");
+    } finally {
+      setBusy(null);
     }
-    await supabase.from("experts").update({ verified: false, online: false }).eq("id", e.id);
-    toast.success("Access revoked.");
-    setBusy(null);
-    load();
   };
 
   const filter = (verified: boolean) =>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import { appDataApi } from "@/lib/app-data-api";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,7 +16,6 @@ export default function ExpertProfile() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [exists, setExists] = useState(false);
   const [form, setForm] = useState({
     name: "", title: "", industry: "", bio: "",
     tags: "", price_etb: 500, years_experience: 0,
@@ -26,9 +26,8 @@ export default function ExpertProfile() {
     (async () => {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) return;
-      const { data } = await supabase.from("experts").select("*").eq("user_id", session.user.id).maybeSingle();
+      const data = await appDataApi.experts.myProfile() as any;
       if (data) {
-        setExists(true);
         setForm({
           name: data.name, title: data.title, industry: data.industry, bio: data.bio,
           tags: (data.tags || []).join(", "), price_etb: Number(data.price_etb),
@@ -45,20 +44,20 @@ export default function ExpertProfile() {
     const { data: { session } } = await supabase.auth.getSession();
     if (!session) { setSaving(false); return; }
     const payload = {
-      user_id: session.user.id,
       name: form.name, title: form.title, industry: form.industry, bio: form.bio,
       tags: form.tags.split(",").map(t => t.trim()).filter(Boolean),
       price_etb: form.price_etb, years_experience: form.years_experience,
       offering: form.offering, deliverable: form.deliverable, online: form.online,
       initials: form.name.split(" ").map(n => n[0]).join("").slice(0, 2).toUpperCase() || "EX",
     };
-    const { error } = exists
-      ? await supabase.from("experts").update(payload).eq("user_id", session.user.id)
-      : await supabase.from("experts").insert(payload as any);
-    setSaving(false);
-    if (error) { toast.error(error.message); return; }
-    toast.success("Profile saved");
-    setExists(true);
+    try {
+      await appDataApi.experts.saveProfile(payload);
+      toast.success("Profile saved");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not save profile");
+    } finally {
+      setSaving(false);
+    }
   };
 
   if (loading) return <div className="flex items-center justify-center py-12"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>;

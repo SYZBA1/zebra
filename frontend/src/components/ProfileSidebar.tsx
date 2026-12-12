@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { appDataApi } from "@/lib/app-data-api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -54,62 +55,67 @@ const ProfileSidebar = ({ children }: ProfileSidebarProps) => {
   const [editPhone, setEditPhone] = useState("");
 
   useEffect(() => {
+    let refreshTimer: number | undefined;
     const load = async () => {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) return;
-      setEmail(session.user.email || "");
-
-      const { data: prof } = await supabase.from("profiles").select("*").eq("user_id", session.user.id).single();
-      if (prof) {
-        setProfile(prof as any);
-        setEditName(prof.display_name || "");
-        setEditCompany(prof.company_name || "");
-        setEditPhone((prof as any).phone_number || "");
-      }
-
       try {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) return;
+        setEmail(session.user.email || "");
+
+        const prof = await appDataApi.profile.get();
+        if (prof) {
+          setProfile(prof as any);
+          setEditName(typeof prof.display_name === "string" ? prof.display_name : "");
+          setEditCompany(typeof prof.company_name === "string" ? prof.company_name : "");
+          setEditPhone(typeof prof.phone_number === "string" ? prof.phone_number : "");
+        }
+
         const projs = await listProjects();
         setProjects(projs);
+        const notifs = await appDataApi.notifications.list();
+        setNotifications(notifs as unknown as Notification[]);
+        refreshTimer = window.setInterval(() => {
+          void appDataApi.notifications.list()
+            .then((updated) => setNotifications(updated as unknown as Notification[]))
+            .catch((error: unknown) => console.error("Failed to refresh notifications:", error));
+        }, 30000);
       } catch (error) {
-        console.error("Failed to load profile projects:", error);
-        toast.error("Could not load projects. Please try again.");
+        console.error("Failed to load account details:", error);
+        toast.error(error instanceof Error ? error.message : "Could not load account details");
       }
-
-      const { data: notifs } = await supabase.from("notifications").select("*").eq("user_id", session.user.id).order("created_at", { ascending: false }).limit(20);
-      if (notifs) setNotifications(notifs as any);
     };
-    load();
-
-    // Real-time notifications
-    const channel = supabase.channel("notifications-rt").on(
-      "postgres_changes",
-      { event: "INSERT", schema: "public", table: "notifications" },
-      (payload) => {
-        setNotifications((prev) => [payload.new as Notification, ...prev]);
-        toast.info((payload.new as Notification).title);
-      }
-    ).subscribe();
-
-    return () => { supabase.removeChannel(channel); };
+    void load();
+    return () => {
+      if (refreshTimer !== undefined) window.clearInterval(refreshTimer);
+    };
   }, []);
 
   const handleSave = async () => {
     setSaving(true);
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session) return;
-    const { error } = await supabase.from("profiles").update({
-      display_name: editName,
-      company_name: editCompany,
-      phone_number: editPhone,
-    } as any).eq("user_id", session.user.id);
-    setSaving(false);
-    if (error) toast.error("Failed to save");
-    else { toast.success("Profile updated"); setProfile({ ...profile, display_name: editName, company_name: editCompany, phone_number: editPhone }); }
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) throw new Error("You must be signed in to update your profile.");
+      await appDataApi.profile.update({
+        display_name: editName,
+        company_name: editCompany,
+        phone_number: editPhone,
+      });
+      toast.success("Profile updated");
+      setProfile({ ...profile, display_name: editName, company_name: editCompany, phone_number: editPhone });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to save");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const markRead = async (id: string) => {
-    await supabase.from("notifications").update({ is_read: true } as any).eq("id", id);
-    setNotifications((prev) => prev.map((n) => n.id === id ? { ...n, is_read: true } : n));
+    try {
+      await appDataApi.notifications.markRead(id);
+      setNotifications((prev) => prev.map((n) => n.id === id ? { ...n, is_read: true } : n));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to update notification");
+    }
   };
 
   const handleLogout = async () => { await supabase.auth.signOut(); navigate("/"); };
