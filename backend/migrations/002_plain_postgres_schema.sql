@@ -287,9 +287,13 @@ CREATE TABLE IF NOT EXISTS public.experts (
   online boolean NOT NULL DEFAULT false,
   accent text NOT NULL DEFAULT 'from-orange-500/30 to-orange-500/5',
   initials text NOT NULL DEFAULT 'EX',
+  applicant_email text,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+
+ALTER TABLE public.experts
+  ADD COLUMN IF NOT EXISTS applicant_email text;
 
 CREATE TABLE IF NOT EXISTS public.expert_bookings (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

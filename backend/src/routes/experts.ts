@@ -54,7 +54,10 @@ async function addNotification(
 router.get("/experts", async (_req: Request, res: Response): Promise<void> => {
   try {
     const { rows } = await pool.query(
-      "SELECT * FROM public.experts WHERE verified = true ORDER BY rating DESC, created_at DESC"
+      `SELECT id, user_id, name, title, industry, bio, tags, price_etb, years_experience,
+              rating, appointments, approval_rate, offering, deliverable, verified, online,
+              accent, initials, created_at, updated_at
+       FROM public.experts WHERE verified = true ORDER BY rating DESC, created_at DESC`
     );
     res.json(rows);
   } catch (error) {
