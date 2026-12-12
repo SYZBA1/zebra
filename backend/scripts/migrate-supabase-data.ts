@@ -3,8 +3,10 @@ import pool from "../src/lib/db";
 
 const sourceUrl = process.env.SUPABASE_URL;
 const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const publicKey = process.env.SUPABASE_ANON_KEY;
 const apply = process.argv.includes("--apply");
-const allowedArgs = new Set(["--apply"]);
+const publicOnly = process.argv.includes("--public-only");
+const allowedArgs = new Set(["--apply", "--public-only"]);
 const unexpectedArgs = process.argv.slice(2).filter((arg) => !allowedArgs.has(arg));
 
 const tables = [
@@ -31,11 +33,21 @@ const tables = [
   "business_documents",
 ] as const;
 
+const publicTables = [
+  "knowledge_sectors",
+  "knowledge_documents",
+  "health_questions",
+  "marketplace_templates",
+  "experts",
+] as const;
+
+const selectedTables: readonly (typeof tables)[number][] = publicOnly ? publicTables : tables;
 const pageSize = 500;
 
 function assertEnvironment() {
-  if (!sourceUrl || !serviceRoleKey) {
-    throw new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be configured in backend/.env");
+  if (!sourceUrl || !(publicOnly ? publicKey : serviceRoleKey)) {
+    const requiredKey = publicOnly ? "SUPABASE_ANON_KEY" : "SUPABASE_SERVICE_ROLE_KEY";
+    throw new Error(`SUPABASE_URL and ${requiredKey} must be configured in backend/.env`);
   }
   if (unexpectedArgs.length) {
     throw new Error(`Unsupported arguments: ${unexpectedArgs.join(", ")}`);
@@ -63,7 +75,7 @@ function normalizeValue(table: string, column: string, value: unknown): unknown 
 
 async function main() {
   assertEnvironment();
-  const supabase = createClient(sourceUrl!, serviceRoleKey!, {
+  const supabase = createClient(sourceUrl!, (publicOnly ? publicKey : serviceRoleKey)!, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   const copyTable = async (table: (typeof tables)[number]): Promise<number> => {
@@ -112,24 +124,24 @@ async function main() {
   };
   let total = 0;
   try {
-    const sourceErrors = await Promise.all(tables.map(async (table) => {
+    const sourceErrors = await Promise.all(selectedTables.map(async (table) => {
       const { error } = await supabase.from(table).select("*").limit(0);
       return error ? `${table}: ${error.message}` : null;
     }));
     const unavailableTables = sourceErrors.filter((error): error is string => error !== null);
     if (unavailableTables.length) {
       throw new Error(
-        `Source preflight failed; no rows were imported. Could not read public tables: ${unavailableTables.join("; ")}. `
+        `Source preflight failed; no rows were imported. Could not read source tables: ${unavailableTables.join("; ")}. `
         + "Verify SUPABASE_URL points to the project containing these tables and that its API schema cache is current."
       );
     }
 
-    for (const table of tables) {
+    for (const table of selectedTables) {
       const rows = await copyTable(table);
       total += rows;
       console.log(`${apply ? "Imported" : "Would import"} ${rows} rows from ${table}`);
     }
-    console.log(`${apply ? "Import complete" : "Dry run complete"}: ${total} source rows.`);
+    console.log(`${apply ? "Import complete" : "Dry run complete"}: ${total} ${publicOnly ? "public " : ""}source rows.`);
     if (!apply) console.log("Review the counts, then rerun with --apply to insert rows into local PostgreSQL.");
   } finally {
     await pool.end();

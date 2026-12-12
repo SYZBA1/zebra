@@ -10,16 +10,23 @@ Apply the SQL migrations to local PostgreSQL in order: `backend/migrations/001_p
 
 ### Copy existing Supabase app data
 
-The schema migration creates tables but does not copy existing records. To import the 21 app tables (including profiles, notifications, and roles), configure `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `DATABASE_URL` in the ignored `backend/.env` file. The service-role key is only used by this one-time script and must never be committed or shared.
+The schema migration creates tables but does not copy existing records. The full import of all 21 tables (including private profiles, notifications, and roles) requires `SUPABASE_URL`, a matching `SUPABASE_SERVICE_ROLE_KEY`, and `DATABASE_URL` in the ignored `backend/.env` file. The service-role key is only used by this one-time script and must never be committed or shared.
 
-From `backend`, run a read-only count first, then apply the import:
+From `backend`, run a read-only preview first, then apply the import:
 
 ```bash
 npm run migrate:supabase-data
 npm run migrate:supabase-data -- --apply
 ```
 
-The import is ordered for foreign keys, paginated, and non-destructive: it inserts rows that do not already exist and does not delete or update source records. It can be rerun after an interruption.
+If you do not have a service-role key, `--public-only` imports only publicly readable catalog data (knowledge sectors/documents, health questions, marketplace templates, and experts):
+
+```bash
+npm run migrate:supabase-data -- --public-only
+npm run migrate:supabase-data -- --public-only --apply
+```
+
+Both modes preflight all selected source tables before writing. Imports are paginated and non-destructive: they insert rows that do not already exist and do not delete or update source records. They can be rerun after an interruption. Public-only mode does not migrate private user-owned records.
 
 ### Local PostgreSQL in Ubuntu / WSL
 
